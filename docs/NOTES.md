@@ -17,7 +17,8 @@ review PR 時搭配這份看；上線前（D08）再整份檢查一次。
 - **D01 第 1～9 步完成**：deploy 帳號（電腦、平板各一把金鑰）、SSH 只允許金鑰、iptables 與 NSG 開 80／443、自動更新、swap、時區（Oracle 的差異見 `D01-server.md` 附錄）
 
 **正在做**
-- D01 收尾：關閉 rpcbind（port 111），用新版 `check-server.sh` 重跑到全部 PASS；決定預設的 `ubuntu` 帳號要保留或關閉 SSH 登入
+- D01 收尾：關閉 rpcbind（port 111），用新版 `check-server.sh` 重跑到全部 PASS
+- 預設的 `ubuntu` 帳號：決定**保留當備用入口**（只接受電腦那把有 passphrase 的金鑰；平常一律用 deploy），見 `D01-server.md` 附錄 O5
 
 **接下來的順序**：D02（DuckDNS 已指向主機，D02 等於完成）→ D03（部署；`.env` 的綠界要明確設成**測試環境**，因為正式設定預設接正式環境）→ D04（HTTPS）→ D05（備份，**優先做到存到主機外**：免費主機可能被回收）→ D06（GitHub 分支保護）→ D07（外部監控）→ D08（上線檢查，清單在本文件下一節）
 

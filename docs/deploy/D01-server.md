@@ -359,7 +359,11 @@ sudo ss -tulpn | grep ':111 '
 
 ### O5. 預設的 ubuntu 帳號
 
-`ubuntu` 帳號還在，能用建立主機時貼的金鑰登入，而且 sudo **不用密碼**（`/etc/sudoers.d/90-cloud-init-users`）。要保留當備用入口，或是關掉它的 SSH 登入，見下方「實際操作紀錄」。
+`ubuntu` 帳號還在，能用建立主機時貼的金鑰登入，而且 sudo **不用密碼**（`/etc/sudoers.d/90-cloud-init-users`）。**決定：保留當備用入口**（deploy 的金鑰或設定出問題時還進得去）。代價是多一個 sudo 不用密碼的帳號，所以：
+
+- 它只接受建立主機時貼的那把金鑰（電腦的），那把私鑰有 passphrase，也存在密碼管理器
+- 平常一律用 deploy；ubuntu 只在救援時使用
+- 想關掉時：`sudo rm /home/ubuntu/.ssh/authorized_keys`（只是不能用 SSH 登入，帳號還在）
 
 ---
 
@@ -403,4 +407,5 @@ SSH 設錯、防火牆擋掉 22 port 都可能讓你連不進去。**不要慌�
 - **建立主機時公開 IP 的開關打不開**：建好後到 VNIC 的 IP administration 補 Ephemeral public IP
 - **Oracle 的 Ubuntu 沒有 ufw**：改在 Oracle 原本的 iptables 規則插入 80、443（附錄 O3），`check-server.sh` 加上 iptables 的檢查
 - **port 111 對外監聽**：Oracle 預設的 rpcbind，關掉（附錄 O4）
+- **預設的 ubuntu 帳號**：保留當備用入口（附錄 O5）
 - **平板（Termius）貼不上密碼**：終端機裡 Ctrl+V 不是貼上；iPad 用 ⌘+V，Android 試 Ctrl+Shift+V 或長按選 Paste
