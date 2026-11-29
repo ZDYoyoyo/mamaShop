@@ -288,6 +288,85 @@ ssh mamashop
 
 ---
 
+## 附錄：Oracle Cloud（Always Free ARM）的差異
+
+mamaShop 實際用的是 Oracle Cloud 的免費 ARM 主機（大阪）。上面的步驟大部分一樣，以下是不同的地方。
+
+### O1. 註冊與升級
+
+- 準備實體信用卡（只做驗證）。**Home Region 選了就不能改**，免費主機只能建在這裡（我們選 Japan Central (Osaka)）
+- **先設預算警示，再升級 Pay As You Go**：Billing & Cost Management → Budgets，每月 1 美元、實際花費達 1% 就寄信。升級時 Account type 選 Individual，Tax details 勾「Tax information is not available」（不要填身分證）
+- 升級後 Limits 頁面的 A1 額度顯示 `Dynamic`，那是「最多能開多少」，不是免費額度。免費額度照官方文件：每月 1,500 OCPU 小時、9,000 GB 小時，等於一直開著 2 OCPU／12 GB
+- ⚠️ 免費主機連續 7 天使用率很低**可能被回收**（官方文件），所以 D05 一定要做「備份到主機外面」
+
+### O2. 建立主機
+
+| 項目 | 設定 |
+|---|---|
+| Image | Canonical Ubuntu 24.04（不是 Minimal；選了 Ampere 自動是 aarch64） |
+| Shape | VM.Standard.A1.Flex，**1 OCPU／6 GB**（mamaShop 約用 2 GB；另一半額度留給以後的主機） |
+| 網路 | 新建 VCN＋**public** subnet |
+| 公開 IP | 建立時常常是灰色開不了，建好後再補：VNIC → IP administration → ⋮ → Edit → Ephemeral public IP |
+| SSH 金鑰 | Paste public key（貼自己的公鑰，不用 Oracle 產生的） |
+| Boot volume | 100 GB（免費總共 200 GB） |
+
+出現 `Out of capacity for shape VM.Standard.A1.Flex` 是**暫時沒空位**，不是設定錯了。按 **Save as stack** 存成 Stack，再到 Oracle 的 Cloud Shell 用 `deploy/scripts/oracle-retry-a1.sh` 自動重試（腳本開頭有用法）。我們試了大約兩個多小時、十幾次才搶到。
+
+### 與第 2～6 步的差異
+
+| 步驟 | 一般 VPS | Oracle |
+|---|---|---|
+| 2. 第一次登入 | `ssh root@IP` | `ssh ubuntu@IP`，之後的指令都要加 `sudo` |
+| 4. 建 deploy 帳號 | `rsync ... ~/.ssh /home/deploy`（root 的） | `sudo rsync --archive --chown=deploy:deploy ~/.ssh /home/deploy`（複製 ubuntu 的） |
+| 5. 取得設定檔 | 從電腦 `scp` | repo 是公開的，在主機上直接下載（平板也能做）：`curl -fsSLO https://raw.githubusercontent.com/ZDYoyoyo/mamaShop/main/deploy/server/sshd-hardening.conf`，`check-server.sh` 同理（路徑 `deploy/scripts/check-server.sh`） |
+| 6. 防火牆 | ufw | **不裝 ufw**，改 iptables（見下面） |
+
+### O3. 防火牆（取代第 6 步）
+
+Oracle 的 Ubuntu 沒有 ufw，開機時由 `netfilter-persistent` 載入 `/etc/iptables/rules.v4`。預設的 INPUT 規則已經是「只開 22，最後一條 REJECT 其他全部」，和第 6 步的目標一樣，只差 80、443。
+
+不要另外裝 ufw：兩套規則開機時都會載入、互相覆蓋，順序不固定；Oracle 的規則裡還有保護雲端內部服務的規則（例如只讓 root 存取開機硬碟），官方建議不要清掉。所以只在 REJECT **前面**插入兩條：
+
+```bash
+sudo iptables -S INPUT
+sudo cp /etc/iptables/rules.v4 /etc/iptables/rules.v4.orig
+sudo iptables -I INPUT 5 -p tcp -m state --state NEW -m tcp --dport 80 -j ACCEPT
+sudo iptables -I INPUT 6 -p tcp -m state --state NEW -m tcp --dport 443 -j ACCEPT
+sudo iptables -S INPUT
+sudo netfilter-persistent save
+```
+
+- `iptables -S INPUT`：用規則原本的寫法列出 INPUT。先確認 22 那條之後的第 5 條是 `-j REJECT`，位置不同的話數字要跟著改
+- `-I INPUT 5`：插入到第 5 個位置，REJECT 被推到後面。放在 REJECT 後面的話永遠輪不到
+- `netfilter-persistent save`：把目前生效的規則寫回 `rules.v4`，重開機後保留
+- 確認有存檔：`sudo grep -E "^-A INPUT.*dport (80|443)" /etc/iptables/rules.v4` 應該剛好兩行（只搜 `dport` 會多出 Oracle 原本的出站規則）
+
+⚠️ **裝了 Docker 之後（D03）**：Docker 也會往 iptables 加規則。之後**不要**執行 `netfilter-persistent save`（會把 Docker 的暫時規則存進去），也**不要** `netfilter-persistent reload`（會清掉 Docker 的規則，網站斷線）。真的要改防火牆，改完重新啟動 Docker（`sudo systemctl restart docker`）。
+
+**Oracle 網路上的防火牆**：用 Network Security Group（NSG），不要改子網路的 Security List（會套用到子網路裡的每台主機）。VCN → Network Security Groups → 建立 `mamashop-web`，Ingress、來源 `0.0.0.0/0`、TCP 80 和 443 各一條；再到主機的 VNIC → Network Security Groups → Edit 套用。22 不用加，子網路預設已允許。
+
+### O4. 關掉用不到的 rpcbind（port 111）
+
+Oracle 的 Ubuntu 預設開著 rpcbind（NFS 等舊式服務用的），對所有網卡監聽 111，`check-server.sh` 會抓到。防火牆雖然擋住了，但用不到的服務就關掉：
+
+```bash
+sudo systemctl disable --now rpcbind.service rpcbind.socket
+sudo ss -tulpn | grep ':111 '
+```
+
+- 要連 `.socket` 一起關：只停 service 的話，socket 還在 111 等著，一有連線又會把服務叫起來
+- 第二行沒有輸出就對了
+
+### O5. 預設的 ubuntu 帳號
+
+`ubuntu` 帳號還在，能用建立主機時貼的金鑰登入，而且 sudo **不用密碼**（`/etc/sudoers.d/90-cloud-init-users`）。**決定：保留當備用入口**（deploy 的金鑰或設定出問題時還進得去）。代價是多一個 sudo 不用密碼的帳號，所以：
+
+- 它只接受建立主機時貼的那把金鑰（電腦的），那把私鑰有 passphrase，也存在密碼管理器
+- 平常一律用 deploy；ubuntu 只在救援時使用
+- 想關掉時：`sudo rm /home/ubuntu/.ssh/authorized_keys`（只是不能用 SSH 登入，帳號還在）
+
+---
+
 ## 被鎖在外面怎麼辦
 
 SSH 設錯、防火牆擋掉 22 port 都可能讓你連不進去。**不要慌，主機和資料都還在**：
@@ -314,11 +393,19 @@ SSH 設錯、防火牆擋掉 22 port 都可能讓你連不進去。**不要慌�
 
 | 項目 | 內容 |
 |---|---|
-| 廠商、方案、地區 | |
+| 廠商、方案、地區 | Oracle Cloud，Always Free（已升級 Pay As You Go），Japan Central (Osaka)，VM.Standard.A1.Flex 1 OCPU／6 GB，Ubuntu 24.04 aarch64，硬碟 100 GB |
 | 主機 IP | （不要寫進公開的 repo） |
-| 完成日期 | |
-| `check-server.sh` 結果 | |
+| 網址 | 暫時用 DuckDNS 的免費子網域（測試站），正式營業前再買網域 |
+| 完成日期 | 2026-11-29（第 1～9 步） |
+| `check-server.sh` 結果 | SSH、自動更新、swap、時區 PASS；防火牆與 port 111 待腳本更新、關閉 rpcbind 後重跑 |
 
 遇到的問題與解法：
 
--
+- **A1 一直 Out of host capacity**：存成 Stack，在 Cloud Shell 自動重試，約兩個多小時後搶到（期間升級成 Pay As You Go，不確定和搶到有沒有關係）
+- **自動重試腳本第一版誤判**：用 `--wait-for-state` 等工作結果，實際沒有等到就回來，log 裡還沒有「沒空位」就被當成其他錯誤停止。改成自己每 15 秒查一次狀態
+- **兩份重試腳本同時在跑**：前景一份沒停、又用 nohup 開了一份，請求加倍，出現 `TooManyRequests`。啟動前先 `pgrep -af` 確認
+- **建立主機時公開 IP 的開關打不開**：建好後到 VNIC 的 IP administration 補 Ephemeral public IP
+- **Oracle 的 Ubuntu 沒有 ufw**：改在 Oracle 原本的 iptables 規則插入 80、443（附錄 O3），`check-server.sh` 加上 iptables 的檢查
+- **port 111 對外監聽**：Oracle 預設的 rpcbind，關掉（附錄 O4）
+- **預設的 ubuntu 帳號**：保留當備用入口（附錄 O5）
+- **平板（Termius）貼不上密碼**：終端機裡 Ctrl+V 不是貼上；iPad 用 ⌘+V，Android 試 Ctrl+Shift+V 或長按選 Paste
