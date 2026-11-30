@@ -237,10 +237,17 @@ docker image prune -f
 
 | 項目 | 內容 |
 |---|---|
-| 完成日期 | |
-| 第一次建置花了多久 | |
-| `check-server.sh` 結果 | |
+| 完成日期 | 2026-11-30 |
+| 主機 | Oracle Cloud 大阪，A1 1 OCPU／6 GB（ARM，aarch64） |
+| 第一次建置花了多久 | 後端 1 分 25 秒、前端 51 秒（比預期快很多） |
+| `check-server.sh` 結果 | 全部通過；對外監聽 22、80、443（443 是 Nginx 容器先佔著，D04 才用） |
 
-遇到的問題與解法：
+遇到的問題與解法（Oracle／測試站的差異）：
 
--
+- **ARM 主機**：建置前確認過所有映像檔（eclipse-temurin、node、nginx、postgres、redis、rabbitmq、certbot）都有 arm64 版本，Dockerfile 不用改
+- **Oracle 的 iptables 與 Docker**：Oracle 的 FORWARD 最後有一條 REJECT，裝完 Docker 後用 `docker run --rm alpine wget -qO- https://example.com` 確認容器可以上網（Docker 會把自己的規則插在前面）。裝了 Docker 之後不要再 `netfilter-persistent save`／`reload`（D01 附錄 O3）
+- **程式碼**：repo 是公開的，直接 `git clone https://...`，不用 deploy key
+- **`.env`**：用 `sed -i "s|^DB_PASSWORD=.*|DB_PASSWORD=$(openssl rand -hex 24)|" deploy/.env` 直接把隨機密碼寫進檔案（不用複製貼上、密碼也不會出現在畫面上）；`SITE_URL` 直接用 DuckDNS 的網域；整份 `.env` 存進密碼管理器的安全筆記
+- **建置怕 SSH 斷線**：在 `tmux new -s build` 裡建置（Ctrl+B 再按 D 離開、`tmux attach -t build` 接回）
+- **平板（Termius）沒辦法按 Ctrl+O 存檔**：Termius 鍵盤工具列有 ctrl 鍵；或改用不需要編輯器的指令，例如 crontab 用 `(crontab -l; echo '...') | crontab -` 加一行
+- **測試站開綠界測試環境**（D04 完成後）：正式設定的網址預設是綠界**正式環境**，所以 `.env` 除了填公開的測試商店資料，還要明確加上 `ECPAY_CASHIER_URL=https://payment-stage.ecpay.com.tw/Cashier/AioCheckOut/V5` 與 `ECPAY_LOGISTICS_API_URL=https://logistics-stage.ecpay.com.tw`。手機實測：電子地圖、測試卡付款、付款通知、建立物流單、列印寄件單都正常

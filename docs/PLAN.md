@@ -170,11 +170,11 @@ mamaShop/
 
 ## 第 4 階段：上線
 
-- [ ] **D01 主機**：租一台 Linux VPS；SSH 金鑰登入、關閉密碼登入；防火牆只開 22、80、443（📄 操作指南與檢查腳本已完成：`docs/deploy/D01-server.md`，待實際租主機操作）
-- [ ] **D02 網域**：購買網域、設定 DNS 指向主機
-- [ ] **D03 正式環境部署**：`deploy/docker-compose.prod.yml` 包含 Nginx、後端、PostgreSQL；Nginx 提供前端靜態檔並把 `/api` 轉給後端；資料庫不對外開放；伺服器上的 `.env` 不進版控（📄 設定檔與部署指南已完成：`docs/deploy/D03-deploy.md`，已在本機用正式設定完整驗證，待主機實際部署）
-- [ ] **D04 HTTPS**：Let's Encrypt 憑證與自動續期（📄 設定檔、續期腳本與操作指南已完成：`docs/deploy/D04-https.md`，HTTPS 模式已在本機用自簽憑證驗證，待有主機與網域後實際申請）
-- [ ] **D05 備份**：每日 `pg_dump` 與圖片目錄備份、保留天數、複製到主機以外的地方；**實際做一次還原測試**（📄 備份／還原演練／還原腳本與操作指南已完成：`docs/deploy/D05-backup.md`，已在本機用正式設定實際備份並還原；待主機上設定排程與主機外的存放位置）
+- [x] **D01 主機**：租一台 Linux VPS；SSH 金鑰登入、關閉密碼登入；防火牆只開 22、80、443（✅ 2026-11-30：Oracle Cloud 免費 ARM 主機，`check-server.sh` 全部通過；Oracle 的差異見 `docs/deploy/D01-server.md` 附錄）
+- [ ] **D02 網域**：購買網域、設定 DNS 指向主機（⏳ 目前用 DuckDNS 的免費子網域當測試站；正式營業前再買網域）
+- [x] **D03 正式環境部署**：`deploy/docker-compose.prod.yml` 包含 Nginx、後端、PostgreSQL；Nginx 提供前端靜態檔並把 `/api` 轉給後端；資料庫不對外開放；伺服器上的 `.env` 不進版控（📄 設定檔與部署指南已完成：`docs/deploy/D03-deploy.md`，已在本機用正式設定完整驗證，2026-11-30 已在 Oracle 主機部署）
+- [x] **D04 HTTPS**：Let's Encrypt 憑證與自動續期（📄 設定檔、續期腳本與操作指南已完成：`docs/deploy/D04-https.md`，HTTPS 模式已在本機用自簽憑證驗證，2026-11-30 已在主機申請並設定每日續期）
+- [x] **D05 備份**：每日 `pg_dump` 與圖片目錄備份、保留天數、複製到主機以外的地方；**實際做一次還原測試**（📄 備份／還原演練／還原腳本與操作指南已完成：`docs/deploy/D05-backup.md`，已在本機用正式設定實際備份並還原；2026-11-30 主機已設定每日排程、複製到 Google Drive、還原演練通過）
 - [x] **D06 CI**：GitHub Actions 在 PR 時自動跑測試與前端建置；之後可加自動部署
 - [ ] **D07 基本監控**：Spring Boot Actuator 健康檢查、Docker log 輪替、外部服務定期檢查網站是否正常（✅ 健康檢查、Docker 健康檢查、log 輪替已完成；⏳ 外部定期檢查待網站上線後照 `docs/deploy/D07-monitoring.md` 設定）
 - [ ] **D08 上線檢查**：更換預設管理員密碼、隱私權政策頁面、用手機完整走一次下單到出貨、請家人試用一週再正式開放
