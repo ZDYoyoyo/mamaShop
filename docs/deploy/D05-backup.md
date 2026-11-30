@@ -159,7 +159,11 @@ rclone config
 ```
 
 - 選 `n`（新的 remote）→ name 輸入 `offsite` → 選服務 → 照指示登入或填金鑰
+- **Google Drive**（我們用的）：`Storage>` 輸入 `drive`；client_id／client_secret 直接 Enter；`scope>` 選 `drive.file`（只能存取 rclone 自己建立的檔案，碰不到 Drive 裡的其他東西）；不改進階設定
 - 各種服務的設定步驟：<https://rclone.org/docs/>（左邊選服務）
+- **主機沒有瀏覽器，怎麼登入 Google**：
+  - 有電腦：`Use web browser to automatically authenticate?` 回答 `n`，把畫面上的 `rclone authorize "drive" "..."` 拿到電腦（裝 Windows 版 rclone）執行，用電腦瀏覽器登入，再把印出來的授權碼貼回主機
+  - 只有平板／手機：用 SSH 通道（Termius → Port Forwarding → Local，本機 `127.0.0.1:53682` → 經過主機 → `127.0.0.1:53682`），回答 `y`，把畫面上的 `http://127.0.0.1:53682/auth?...` 用平板瀏覽器打開登入。Google 登入完會把結果送到 `127.0.0.1:53682`，經過通道送到主機上的 rclone，不用複製授權碼。iPad 用分割畫面，讓 Termius 和瀏覽器都在前景
 - 設定存在 `~/.config/rclone/rclone.conf`，裡面有存取雲端的憑證，權限已經是只有自己能讀
 
 測試連得上（列出遠端的資料夾）：
@@ -268,17 +272,19 @@ bash ~/mamashop/deploy/scripts/restore.sh ~/backups/mamashop/db-20261116-033000.
 
 | 項目 | 內容 |
 |---|---|
-| 第一次備份的日期 | |
-| 設定 cron 的日期 | |
-| 主機以外的備份放在哪裡 | |
-| `deploy/.env` 已存到密碼管理器 | |
+| 第一次備份的日期 | 2026-11-30 |
+| 設定 cron 的日期 | 2026-11-30（每天 03:30） |
+| 主機以外的備份放在哪裡 | 自己的 Google Drive，`mamashop-backup` 資料夾（rclone remote `offsite`，scope `drive.file`） |
+| `deploy/.env` 已存到密碼管理器 | ✅（D03） |
 
 還原演練紀錄（建議每月一次）：
 
 | 日期 | 用哪一份備份 | 結果 |
 |---|---|---|
-| | | |
+| 2026-11-30 | db-20261130-171830.dump | ✅ 10 張表筆數與現在完全一致，Flyway 版本 4，圖片 1／1 |
 
 遇到的問題與解法：
 
--
+- **平板設定 crontab**：Termius 按不到 Ctrl+O，改用 `(crontab -l; echo '30 3 * * * ...') | crontab -` 加一行（只能執行一次，重複會加兩行）
+- **主機沒有瀏覽器登入 Google Drive**：用 Termius 的 SSH 通道（第 4 節）
+- **上傳到 Google Drive 大約 1 分鐘**（目前備份約 250 KB，多半是 rclone 連線與驗證的時間）

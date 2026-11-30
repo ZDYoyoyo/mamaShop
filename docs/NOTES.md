@@ -7,20 +7,31 @@ review PR 時搭配這份看；上線前（D08）再整份檢查一次。
 
 ---
 
-## 目前進度與下一步（2026-11-29 更新）
+## 目前進度與下一步（2026-11-30 更新）
 
 **已完成**
 - PLAN 的 B、F、A、R（R03 只有設計文件）、M、P 系列，以及 D06（CI）
-- 正式站上線前能先準備的都已準備好：D01／D03／D04／D05／D07 的操作指南、設定檔與腳本（`docs/deploy/`），標記已退款、登入失敗次數限制、隱私權政策頁面（商店資料暫定）、作品集版 README
-- **展示站已上線**：<https://mamashop-demo.vercel.app>（Vercel＋Render＋Neon，展示帳號 `test001@example.com`，見 README），綠界測試環境的付款、電子地圖已實際確認
-- **正式站主機已建立**：Oracle Cloud 大阪，A1 1 OCPU／6 GB（已升級 Pay As You Go、設好預算警示）；網址暫用 DuckDNS 免費子網域，先當測試站（作品集、給家人看），正式營業前再買網域
-- **D01 第 1～9 步完成**：deploy 帳號（電腦、平板各一把金鑰）、SSH 只允許金鑰、iptables 與 NSG 開 80／443、自動更新、swap、時區（Oracle 的差異見 `D01-server.md` 附錄）
+- **展示站**：<https://mamashop-demo.vercel.app>（Vercel＋Render＋Neon，展示帳號 `test001@example.com`，見 README），綠界測試環境的付款、電子地圖已實際確認
+- **正式站（目前當測試站）已上線**：Oracle Cloud 大阪，A1 1 OCPU／6 GB（已升級 Pay As You Go、設好預算警示），網址是 DuckDNS 的免費子網域、HTTPS
+  - D01 主機設定（`check-server.sh` 全部通過，Oracle 的差異見 `D01-server.md` 附錄）；預設的 `ubuntu` 帳號保留當備用入口
+  - D02 用 DuckDNS 代替買網域
+  - D03 部署（ARM，後端建置 1 分 25 秒）
+  - D04 HTTPS（Let's Encrypt，每天 04:17 檢查續期）
+  - 綠界**測試環境**：電子地圖、測試卡付款、付款通知、物流單都實測過（見下一節）
+  - D05 備份：每天 03:30，主機保留 14 天、Google Drive 保留 30 天；還原演練通過
 
-**正在做**
-- D01 收尾：關閉 rpcbind（port 111），用新版 `check-server.sh` 重跑到全部 PASS
-- 預設的 `ubuntu` 帳號：決定**保留當備用入口**（只接受電腦那把有 passphrase 的金鑰；平常一律用 deploy），見 `D01-server.md` 附錄 O5
+**接下來**：D06（GitHub 分支保護）→ D07（UptimeRobot 外部監控、憑證到期提醒）→ D08（上線檢查，清單在本文件下一節）
 
-**接下來的順序**：D02（DuckDNS 已指向主機，D02 等於完成）→ D03（部署；`.env` 的綠界要明確設成**測試環境**，因為正式設定預設接正式環境）→ D04（HTTPS）→ D05（備份，**優先做到存到主機外**：免費主機可能被回收）→ D06（GitHub 分支保護）→ D07（外部監控）→ D08（上線檢查，清單在本文件下一節）
+**正式營業前要做**：買網域（換網域：DNS、`DOMAIN`、`SITE_URL`、重新申請憑證）；和綠界簽約，`.env` 換成正式商店資料並**刪掉**兩個 `-stage` 網址；寄信服務（`MAIL_*`）；`shop.js` 填真實商店資料；評估是否從 Oracle 免費主機搬到付費 VPS（免費主機可能被回收，換主機照 D05 第 6 節還原）
+
+---
+
+## 正式站目前接綠界「測試環境」（2026-11-30）
+
+- 正式站主機現在是測試站（作品集、給家人看），`deploy/.env` 用綠界**公開的測試商店**（和本機 `.env.example`、展示站相同），不會真的扣款或寄件
+- ⚠️ 正式設定（`docker-compose.prod.yml`）的網址**預設是綠界正式環境**，所以 `.env` 另外加了 `ECPAY_CASHIER_URL`、`ECPAY_LOGISTICS_API_URL` 兩個 `-stage` 網址。只填測試商店資料而沒加這兩行的話，會拿測試商店去打正式環境，簽章一定失敗
+- 🔲 **正式營業時**：換成正式商店的 MerchantID／HashKey／HashIV，並**刪掉**這兩行 `-stage` 網址（`.env` 裡有註解提醒）
+- ℹ️ 和展示站不同，正式站有 RabbitMQ：沒付款的線上訂單 30 分鐘後會自動取消
 
 ---
 

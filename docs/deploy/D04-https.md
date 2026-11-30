@@ -243,12 +243,14 @@ HSTS 是告訴瀏覽器「這個網站之後一律用 HTTPS」，連使用者手
 
 | 項目 | 內容 |
 |---|---|
-| 完成日期 | |
-| 網域 | |
-| 憑證到期日（第一次） | |
-| SSL Labs 評等 | |
-| HSTS 改成 1 年的日期 | |
+| 完成日期 | 2026-11-30 |
+| 網域 | DuckDNS 的免費子網域（測試站；正式營業前再買網域，換網域時重新申請憑證、改 `DOMAIN` 與 `SITE_URL`） |
+| 憑證到期日（第一次） | 申請後 90 天，cron 每天 04:17 檢查續期 |
+| SSL Labs 評等 | （待測） |
+| HSTS 改成 1 年的日期 | （穩定一兩週後） |
 
 遇到的問題與解法：
 
--
+- **申請完 `certbot certificates` 顯示 No certificates found**：只跑了 `--dry-run`（演練不會發憑證），少了第 4 步正式申請
+- **DuckDNS 的子網域可以直接申請 Let's Encrypt 憑證**，步驟和自己買的網域完全一樣
+- Oracle 不用 ufw：80、443 在 D01 已經從 iptables 與 NSG 打開，第 1 步改看 `sudo iptables -S INPUT`
