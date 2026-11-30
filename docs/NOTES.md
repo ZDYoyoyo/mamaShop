@@ -24,7 +24,9 @@ review PR 時搭配這份看；上線前（D08）再整份檢查一次。
   - ℹ️ Claude 的雲端工作階段不能改 repo 設定（GitHub API 回 403），所以分支保護要在網頁上設定；Claude 可以用唯讀 API 確認
   - ℹ️ 緊急需要直接改 main：Settings → Branches 暫時取消「Do not allow bypassing」，改完記得勾回來
 
-**接下來**：D07（UptimeRobot 外部監控、憑證到期提醒）→ D08（上線檢查，清單在本文件下一節）
+- D07 外部監控：UptimeRobot 監控首頁與後端健康檢查，停掉後端實測過通知（SSL 到期提醒要付費，沒設定）
+
+**接下來**：D08（上線檢查，清單在本文件下一節）
 
 **正式營業前要做**：買網域（換網域：DNS、`DOMAIN`、`SITE_URL`、重新申請憑證）；和綠界簽約，`.env` 換成正式商店資料並**刪掉**兩個 `-stage` 網址；寄信服務（`MAIL_*`）；`shop.js` 填真實商店資料；評估是否從 Oracle 免費主機搬到付費 VPS（免費主機可能被回收，換主機照 D05 第 6 節還原）
 

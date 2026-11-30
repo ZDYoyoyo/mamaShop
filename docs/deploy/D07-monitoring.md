@@ -7,7 +7,7 @@
 | 健康檢查 API | 後端（Spring Boot Actuator） | ✅ 已完成，部署（D03）後自動生效 |
 | Docker 健康檢查 | `deploy/docker-compose.prod.yml` | ✅ 已完成 |
 | Docker log 輪替 | `deploy/docker-compose.prod.yml` | ✅ 已完成 |
-| 外部定期檢查＋通知 | UptimeRobot 等外部服務 | ⏳ 網站上線、有網域（D02、D04）後照第 3 節設定 |
+| 外部定期檢查＋通知 | UptimeRobot 等外部服務 | ✅ 2026-11-30 設定完成（見最下面的紀錄） |
 
 ---
 
@@ -140,10 +140,12 @@ docker stats --no-stream
 
 | 項目 | 內容 |
 |---|---|
-| 外部監控服務 | |
-| 通知對象 | |
-| 測試通知的日期 | |
+| 外部監控服務 | UptimeRobot 免費方案：`mamashop首頁`（HTTP）、`mamashop後端`（Keyword `"UP"`，找不到才通知），每 5 分鐘 |
+| 通知對象 | 自己的 Email |
+| 測試通知的日期 | 2026-11-30：`stop backend` 後約 5 分鐘收到後端 Down、`start backend` 後約 5 分鐘收到 Up；首頁全程 Up（證明兩個監控各自抓得到不同的問題） |
 
 遇到的問題與解法：
 
--
+- **SSL 憑證到期提醒要付費方案**（UptimeRobot 2026/11）：沒有設定。保護靠兩層：每天 04:17 的自動續期（D04 演練過）；萬一真的過期，首頁監控會因為 HTTPS 連不上而 Down
+- 免費方案最短間隔 5 分鐘，最長要約 10 分鐘才會知道網站出問題
+- 建議：手機裝 UptimeRobot App 並勾選 Push，比 Email 快；也可以加一位家人當通知對象
