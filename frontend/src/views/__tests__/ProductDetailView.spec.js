@@ -49,7 +49,7 @@ describe('ProductDetailView', () => {
     // 描述裡的 <script> 只會被當成文字顯示，不會變成真的元素
     expect(wrapper.find('.description').text()).toContain('<script>alert(1)</script>')
     expect(wrapper.find('.description script').exists()).toBe(false)
-    expect(document.title).toBe('帆布托特包 | mamaShop')
+    expect(document.title).toBe('帆布托特包 | 達玲手作')
   })
 
   it('下架或不存在的商品顯示「找不到這個商品」', async () => {

@@ -24,7 +24,7 @@ class OrderEmailComposerTest {
                 detail(ShippingMethodCode.HOME_DELIVERY, null), "https://shop.example/");
 
         assertThat(email.to()).isEqualTo("ming@example.com");
-        assertThat(email.subject()).isEqualTo("[mamaShop] 訂單已成立（M2611130000000001）");
+        assertThat(email.subject()).isEqualTo("[達玲手作] 訂單已成立（M2611130000000001）");
         assertThat(email.body())
                 .contains("王小明 您好")
                 .contains("訂單編號：M2611130000000001")
@@ -43,7 +43,7 @@ class OrderEmailComposerTest {
         var email = OrderEmailComposer.compose(OrderEventType.SHIPPED,
                 detail(ShippingMethodCode.CVS_PICKUP, "T12345"), "https://shop.example");
 
-        assertThat(email.subject()).isEqualTo("[mamaShop] 訂單已出貨（M2611130000000001）");
+        assertThat(email.subject()).isEqualTo("[達玲手作] 訂單已出貨（M2611130000000001）");
         assertThat(email.body()).contains("物流單號：T12345").contains("7 天內取件").contains("運送方式：超商取貨");
     }
 

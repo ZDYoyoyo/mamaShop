@@ -1,3 +1,4 @@
+import { SHOP } from '@/config/shop'
 import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '@/views/HomeView.vue'
 import { ElMessage } from 'element-plus'
@@ -165,7 +166,7 @@ router.beforeEach(authGuard)
 
 // 每次換頁先把標題設回網站名稱，需要的頁面（例如商品詳情）再自己改
 router.afterEach(() => {
-  document.title = 'mamaShop'
+  document.title = SHOP.name
 })
 
 // 換頁時頁面程式下載失敗（網路不穩、剛部署新版本）：重新整理或顯示錯誤（chunkError.js）

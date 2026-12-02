@@ -3,6 +3,7 @@
  * 前台版面：上方 header（商品、會員選單、購物車）＋頁面內容。
  * 後台（/admin）用另一個版面 AdminLayout，由 App.vue 依路由選擇。
  */
+import { SHOP } from '@/config/shop'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
@@ -25,7 +26,7 @@ function logout() {
 
 <template>
   <header class="site-header">
-    <RouterLink to="/" class="brand">mamaShop</RouterLink>
+    <RouterLink to="/" class="brand">{{ SHOP.name }}</RouterLink>
     <nav class="nav">
       <RouterLink :to="{ name: 'products' }">商品</RouterLink>
       <!-- 已登入：名字＋下拉選單；未登入：登入連結 -->

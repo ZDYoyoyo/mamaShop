@@ -38,7 +38,7 @@ class EcpayLogisticsSandboxTest {
         fields.put("GoodsAmount", "280");
         fields.put("IsCollection", "Y");
         fields.put("CollectionAmount", "280");
-        fields.put("GoodsName", "mamaShop商品");
+        fields.put("GoodsName", "達玲手作商品");
         fields.put("SenderName", "王媽媽");
         fields.put("SenderCellPhone", "0911222333");
         fields.put("ReceiverName", "王小明");

@@ -1,5 +1,6 @@
 package com.mamashop.notification.service;
 
+import com.mamashop.common.ShopInfo;
 import com.mamashop.order.dto.AdminOrderDetailResponse;
 import com.mamashop.order.dto.OrderDetailResponse;
 import com.mamashop.order.entity.PaymentMethod;
@@ -30,9 +31,9 @@ public final class OrderEmailComposer {
     public static Email compose(OrderEventType type, AdminOrderDetailResponse detail, String siteUrl) {
         OrderDetailResponse order = detail.order();
         String subject = switch (type) {
-            case CREATED -> "[mamaShop] 訂單已成立（" + order.orderNo() + "）";
-            case CONFIRMED -> "[mamaShop] 訂單已確認，正在備貨（" + order.orderNo() + "）";
-            case SHIPPED -> "[mamaShop] 訂單已出貨（" + order.orderNo() + "）";
+            case CREATED -> "[" + ShopInfo.NAME + "] 訂單已成立（" + order.orderNo() + "）";
+            case CONFIRMED -> "[" + ShopInfo.NAME + "] 訂單已確認，正在備貨（" + order.orderNo() + "）";
+            case SHIPPED -> "[" + ShopInfo.NAME + "] 訂單已出貨（" + order.orderNo() + "）";
         };
 
         boolean online = order.paymentMethod() == PaymentMethod.ONLINE;
@@ -71,7 +72,7 @@ public final class OrderEmailComposer {
         body.append("查看訂單：").append(stripTrailingSlash(siteUrl)).append("/orders/").append(order.orderNo()).append('\n');
         body.append('\n');
         body.append("這是系統自動寄出的信，請不要直接回覆。\n");
-        body.append("mamaShop\n");
+        body.append(ShopInfo.NAME).append('\n');
 
         return new Email(detail.customer().email(), subject, body.toString());
     }

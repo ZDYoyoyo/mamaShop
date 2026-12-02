@@ -1,5 +1,6 @@
 package com.mamashop.logistics.service;
 
+import com.mamashop.common.ShopInfo;
 import com.mamashop.common.ecpay.EcpayCheckMacValue;
 import com.mamashop.common.ecpay.EcpayCheckMacValue.Algorithm;
 import com.mamashop.common.exception.BusinessException;
@@ -66,7 +67,7 @@ public class ShipmentService {
     /** 超商取貨的金額上限（綠界規定 1～20,000 元） */
     private static final BigDecimal MAX_AMOUNT = new BigDecimal("20000");
     /** 不放真的商品名稱：綠界對商品名稱有字元限制，而且寄件單上會印出來 */
-    private static final String GOODS_NAME = "mamaShop商品";
+    private static final String GOODS_NAME = ShopInfo.NAME + "商品";
 
     /**
      * 綠界物流狀態代碼 → 對訂單的意義。來源：綠界「物流貨態代碼表」（7-ELEVEN 交貨便、全家／萊爾富店到店，含大宗寄倉的同義代碼）。

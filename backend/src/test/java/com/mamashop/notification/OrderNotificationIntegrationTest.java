@@ -99,7 +99,7 @@ class OrderNotificationIntegrationTest {
     @Test
     void orderCreatedConfirmedShipped_sendsThreeEmails() {
         String orderNo = orderService.createOrder(customer.getId(), request(2)).orderNo();
-        assertThat(nextEmail().getSubject()).isEqualTo("[mamaShop] 訂單已成立（" + orderNo + "）");
+        assertThat(nextEmail().getSubject()).isEqualTo("[達玲手作] 訂單已成立（" + orderNo + "）");
 
         adminOrderService.confirm(orderNo, 0, customer.getId(), null); // 操作者：測試裡用同一個會員代替管理員
         assertThat(nextEmail().getSubject()).contains("訂單已確認").contains(orderNo);
