@@ -157,7 +157,8 @@ services:
     # 結果顯示在 docker compose ps 的 STATUS（healthy／unhealthy），web 也等它 healthy 才啟動。
     # wget 是映像檔內建的（Alpine 的 busybox）。start_period：啟動的前 60 秒失敗不算（Spring Boot 啟動要十幾秒）
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8080/api/actuator/health || exit 1"]
+      # 用 127.0.0.1 不用 localhost：容器裡 localhost 可能解析成 IPv6 的 ::1（見下面 web 的說明）
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/api/actuator/health || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -185,7 +186,10 @@ services:
       DOMAIN: ${DOMAIN:-}
     healthcheck:
       # /nginx-health 在 80 port 固定回 200（HTTPS 模式下首頁會轉址到 https://網域，容器裡不一定連得到）
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost/nginx-health || exit 1"]
+      # ⚠️ 用 127.0.0.1，不用 localhost：主機有 IPv6 時，容器裡的 localhost 會先解析成 ::1，
+      #    但 Nginx 只監聽 IPv4（listen 80），wget 連 ::1 被拒絕（Connection refused）→ 一直 unhealthy。
+      #    Oracle 主機上實際發生過：網站正常，web 卻從部署開始就是 unhealthy，直到 update.sh 等健康檢查才發現
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/nginx-health || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3
