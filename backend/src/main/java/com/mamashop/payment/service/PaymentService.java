@@ -1,5 +1,6 @@
 package com.mamashop.payment.service;
 
+import com.mamashop.common.ShopInfo;
 import com.mamashop.common.ecpay.EcpayCheckMacValue;
 import com.mamashop.common.exception.BusinessException;
 import com.mamashop.common.exception.ErrorCode;
@@ -140,7 +141,7 @@ public class PaymentService {
         fields.put("MerchantTradeDate", TRADE_DATE.format(now));
         fields.put("PaymentType", "aio");
         fields.put("TotalAmount", toWholeDollars(order.getTotalAmount()));
-        fields.put("TradeDesc", "mamaShop 訂單 " + order.getOrderNo());
+        fields.put("TradeDesc", ShopInfo.NAME + " 訂單 " + order.getOrderNo());
         fields.put("ItemName", itemName(order));
         // 綠界伺服器通知付款結果的網址（要是外面連得到的網址）
         fields.put("ReturnURL", ecpay.siteUrl() + "/api/payments/ecpay/notify");

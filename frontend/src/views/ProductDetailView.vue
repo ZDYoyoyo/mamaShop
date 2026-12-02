@@ -2,6 +2,7 @@
 /**
  * 商品詳情：圖片、名稱、價格、庫存、描述、加入購物車。
  */
+import { SHOP } from '@/config/shop'
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
@@ -46,7 +47,7 @@ async function load() {
   quantity.value = 1
   try {
     product.value = await getProduct(props.id)
-    document.title = `${product.value.name} | mamaShop`
+    document.title = `${product.value.name} | ${SHOP.name}`
   } catch (e) {
     if (e.status === 404) notFound.value = true
     else errorMessage.value = e.message

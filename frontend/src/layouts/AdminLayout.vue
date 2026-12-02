@@ -8,6 +8,7 @@
  *
  * 選單項目在 ADMIN_MENU：每個後台功能一行。
  */
+import { SHOP } from '@/config/shop'
 import { computed, ref } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -49,7 +50,7 @@ function logout() {
 <template>
   <div class="admin">
     <aside class="sidebar">
-      <div class="sidebar-title">mamaShop 後台</div>
+      <div class="sidebar-title">{{ SHOP.name }} 後台</div>
       <el-menu :default-active="activeMenu" class="menu" @select="go">
         <el-menu-item v-for="item in ADMIN_MENU" :key="item.name" :index="item.name">
           <el-icon><component :is="item.icon" /></el-icon>
@@ -59,7 +60,7 @@ function logout() {
     </aside>
 
     <!-- 手機：從左邊滑出的選單 -->
-    <el-drawer v-model="drawerOpen" direction="ltr" size="240px" title="mamaShop 後台" class="admin-drawer">
+    <el-drawer v-model="drawerOpen" direction="ltr" size="240px" :title="`${SHOP.name} 後台`" class="admin-drawer">
       <el-menu :default-active="activeMenu" class="menu" @select="go">
         <el-menu-item v-for="item in ADMIN_MENU" :key="item.name" :index="item.name">
           <el-icon><component :is="item.icon" /></el-icon>
@@ -73,7 +74,7 @@ function logout() {
         <button type="button" class="menu-button" aria-label="開啟選單" @click="drawerOpen = true">
           <el-icon :size="22"><Expand /></el-icon>
         </button>
-        <span class="topbar-title">mamaShop 後台</span>
+        <span class="topbar-title">{{ SHOP.name }} 後台</span>
         <div class="topbar-actions">
           <span class="admin-name">{{ auth.user?.name }}</span>
           <RouterLink :to="{ name: 'home' }">回前台</RouterLink>
