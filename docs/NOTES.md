@@ -44,6 +44,37 @@ review PR 時搭配這份看；上線前（D08）再整份檢查一次。
 
 ---
 
+## 修正：快取測試偶爾失敗（Redis 快取寫入是非同步的）（2026-12-02）
+
+**現象**：`ProductCacheIntegrationTest.detail_isCached` 在 CI 偶爾失敗（第二次是 PR #65，只改了設定檔）：第一次讀商品存進快取，用 SQL 改資料庫，第二次讀應該拿到快取裡的舊名稱，卻拿到資料庫的新名稱，也就是快取裡的資料不見了。
+
+**排查**：
+1. 之前推測「Redis 回應超過 0.5 秒逾時」：但這次 CI log 在失敗的時間點沒有任何快取錯誤（逾時會被 `LoggingCacheErrorHandler` 記 WARN），推測不成立
+2. 注意到測試的 `clearCaches()` 用 `clear()`，R01 就記過「`clear()` 可能延後執行」，正式程式因此改用 `invalidate()`，但測試沒改
+3. 用 `javap` 看 Spring Data Redis 4.1.2 的 `DefaultRedisCacheWriter`：`clear`、`put`、`evict` 在「非同步寫入」開啟時都交給背景執行（回傳 `CompletableFuture` 就不管了）；`invalidate`、`evictIfPresent`、`putIfAbsent` 才是同步的。預設就是非同步寫入（要呼叫 `immediateWrites()` 才會同步）
+4. 寫一個臨時的實驗測試各跑 300 次：
+
+| 寫法 | 存入後馬上讀不到 | clear／invalidate 後重新存入、再讀不到 |
+|---|---|---|
+| 原本（非同步寫入、`clear()`） | 0 | **264** |
+| 非同步寫入、改用 `invalidate()` | 0 | **2**（存入本身也是非同步） |
+| `immediateWrites()` | 0 | **0**（`clear()` 也是 0） |
+
+**原因**：每個測試開始前的 `clearCaches()` 用非同步的 `clear()`，背景的刪除偶爾晚於測試自己存進快取，把剛存的資料刪掉。CI 機器忙的時候比較容易撞上。
+
+**修正**：
+- `ProductCacheConfig`：快取寫入改成 `immediateWrites()`（同步）。正式環境的行為因此可預期：呼叫完就生效；寫入失敗也會交給 `errorHandler()` 記 log（非同步寫入的失敗不會）
+- 測試的 `clearCaches()` 改用 `invalidate()`，和正式程式的原則一致
+- 驗證：快取兩個測試類別連跑 5 次、整套後端測試都通過
+
+**代價與注意**：
+- 每次寫入快取多等一次 Redis 回應（同一台主機約 1 毫秒），家庭小店可以忽略
+- Redis 連不上（連線被拒絕）時一樣很快失敗（`ProductCacheRedisDownTest` 1.3 秒）；比較極端的是 Redis 卡住不回應，每次寫入最多多等 0.5 秒逾時。Redis 和網站在同一台主機，機會很低
+- ℹ️ 教訓：Spring 的 `Cache` 介面明寫 `put`、`evict`、`clear`「可以延後或非同步執行」，要「呼叫完就生效」用 `putIfAbsent`、`evictIfPresent`、`invalidate`，或像這次一樣讓整個快取同步寫入
+- ℹ️ 偶爾失敗的測試不要只是重跑：這次重跑讓 PR #65 先合併，但同一天就查出了真正的原因
+
+---
+
 ## 店名改成「達玲手作」（2026-12-02）
 
 - 顧客看得到的店名集中在兩個地方：前端 `frontend/src/config/shop.js` 的 `name`（網站標題、前台與後台的店名、隱私權政策）、後端 `common/ShopInfo.java` 的 `NAME`（通知信主旨與署名、綠界付款頁的交易說明、物流單的商品名稱）；另外 `frontend/index.html` 的 `<title>` 是程式載入前顯示的，也要一起改
@@ -1423,7 +1454,7 @@ P 系列做完後整個專案檢查一次：PLAN 的完成狀況、後來的任�
 - ⚠️ **後台訂單列表沒有「待付款」的分頁**：A04 當時留了註解「P01 再加」，P01 忘了加。已補上
 - ℹ️ 這三個都補了測試（`AdminOrderServiceTest`、`PaymentIntegrationTest`、前端的 `adminOrderActions`、`AdminOrdersView`、`AdminOrderDetailView`）
 - 💡 教訓：新功能做完，要回頭檢查「原本的每個操作，遇到新的狀態組合會怎樣」。這次是先寫了新流程的測試，沒有測「舊操作＋新狀態」
-- ⚠️ **`ProductCacheIntegrationTest.detail_isCached` 在跑整套測試時失敗過一次**（單獨跑 3 次、整套再跑一次都通過，這次也沒有改到快取的程式）。沒有查出確切原因；推測是機器忙的時候 Redis 回應超過 0.5 秒的逾時，程式照設計改查資料庫，測試就拿到「不是快取」的值。之後如果在 CI 偶爾看到這個測試失敗，先重跑；常常發生的話再處理（例如這個測試把逾時調長）
+- ✅ **`ProductCacheIntegrationTest.detail_isCached` 偶爾失敗**：已查出原因並修正（2026-12-02，見「修正：快取測試偶爾失敗」）。當時「Redis 逾時」的推測是錯的
 
 ### 補上的說明與註解
 
