@@ -204,8 +204,9 @@ class ProductCacheIntegrationTest {
                 "王小明", "0912345678", null, CvsBrand.SEVEN, "123456", "測試門市", null));
     }
 
+    /** 用 invalidate()（保證呼叫完就清掉），不用 clear()（介面允許延後執行，見 ProductCacheConfig 的 immediateWrites） */
     private void clearCaches() {
-        cacheManager.getCache(ProductCacheNames.DETAIL).clear();
-        cacheManager.getCache(ProductCacheNames.LIST).clear();
+        cacheManager.getCache(ProductCacheNames.DETAIL).invalidate();
+        cacheManager.getCache(ProductCacheNames.LIST).invalidate();
     }
 }

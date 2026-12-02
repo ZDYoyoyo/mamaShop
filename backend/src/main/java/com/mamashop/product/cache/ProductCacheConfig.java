@@ -59,8 +59,16 @@ public class ProductCacheConfig implements CachingConfigurer {
                 .constructParametricType(PageResponse.class, ProductSummaryResponse.class);
 
         return builder -> builder
-                // 清除「所有列表」時用 SCAN 分批找 key，而不是 KEYS：KEYS 會在 key 很多時卡住整個 Redis
-                .cacheWriter(RedisCacheWriter.nonLockingRedisCacheWriter(connectionFactory, BatchStrategies.scan(1000)))
+                .cacheWriter(RedisCacheWriter.create(connectionFactory, writer -> writer
+                        // 清除「所有列表」時用 SCAN 分批找 key，而不是 KEYS：KEYS 會在 key 很多時卡住整個 Redis
+                        .batchStrategy(BatchStrategies.scan(1000))
+                        // 寫入（存入、刪除、清除）等 Redis 完成才返回。
+                        // Spring Data Redis 4 預設在背景非同步寫入：呼叫完馬上返回，真正的寫入稍後才發生。
+                        // 實測（2026-12-02）：clear() 之後馬上存入、再讀，300 次裡有 264 次讀不到（晚到的 clear 把剛存的刪掉）；
+                        // 改用 invalidate() 仍有 2 次（存入本身也是非同步）。CI 偶爾失敗的 detail_isCached 就是這個原因。
+                        // 同步寫入多等一次 Redis 回應（同一台主機約 1 毫秒），換來「呼叫完就生效」的可預期行為；
+                        // 寫入失敗也會照常交給 errorHandler() 記 log（非同步寫入的失敗不會）
+                        .immediateWrites()))
                 // 清除的時機（交易 commit 之後）由 ProductCacheEvictor 自己控制，原因寫在那裡
                 .withCacheConfiguration(ProductCacheNames.DETAIL, defaults.serializeValuesWith(
                         SerializationPair.fromSerializer(
