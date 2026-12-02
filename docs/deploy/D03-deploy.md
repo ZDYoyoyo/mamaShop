@@ -192,6 +192,29 @@ sudo bash ~/check-server.sh
 ## 6. 更新程式（之後每次改版）
 
 ```bash
+bash ~/mamashop/deploy/scripts/update.sh
+```
+
+腳本做的事（每一步的說明在檔案開頭的註解）：
+
+1. 檢查主機上的程式碼沒被改過、在 main 分支
+2. `git pull --ff-only` 下載新版本，列出這次更新了哪些 commit；已經是最新就直接結束
+3. **先備份**（`backup.sh`）：新版本可能會改資料表（Flyway 在後端啟動時自動執行），出問題還能還原
+4. 依序 `build backend`、`build web`（一次一個，比較省記憶體），再 `up -d`：只重建有變動的容器。後端重啟約 20～30 秒，這段時間網頁會顯示「伺服器暫時無法使用」（F08），之後自動恢復
+5. 等 backend、web 都變成 healthy；失敗時印出看 log 的指令與**退回上一版**的方法
+6. `docker image prune -f` 刪掉舊版本的映像檔，不然硬碟會越用越少
+
+輸出同時記在 `~/update.log`。資料庫的資料、商品圖片、憑證都在 volume 裡，**重建容器不會消失**。
+
+| 用法 | 什麼時候 |
+|---|---|
+| `update.sh` | 一般更新：有新版本才更新 |
+| `update.sh --force` | 沒有新版本也重新建置、重啟 |
+| `update.sh --no-pull` | 不下載，用目前的程式碼重建（退回舊版時：`git checkout 舊的commit` 後執行；修好後 `git checkout main` 再一般更新） |
+
+手動做的話是這幾行（腳本就是把它們串起來，再加上檢查）：
+
+```bash
 cd ~/mamashop
 git pull
 docker compose -f deploy/docker-compose.prod.yml build backend
@@ -199,12 +222,6 @@ docker compose -f deploy/docker-compose.prod.yml build web
 docker compose -f deploy/docker-compose.prod.yml up -d
 docker image prune -f
 ```
-
-- `git pull`：下載最新的程式碼
-- `build`：只有改到的部分會重新建置（Docker 快取）
-- `up -d`：只重建映像檔有變的容器。後端重啟大約 10～20 秒，這段時間網頁會顯示「伺服器暫時無法使用」（F08），之後自動恢復
-- `docker image prune -f`：刪掉舊版本的映像檔，不然硬碟會越用越少
-- 資料庫的資料和商品圖片在 volume 裡，**重建容器不會消失**。資料表的變更由 Flyway 在後端啟動時自動執行
 
 ---
 

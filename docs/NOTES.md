@@ -29,7 +29,7 @@ review PR 時搭配這份看；上線前（D08）再整份檢查一次。
 **目前暫停在這裡（2026-11-30）**：測試站持續運作（每日備份、續期、監控都是自動的），暫時不正式營業。
 下次回來從 **D08 的「測試站階段要做」** 開始（清單在本文件下一節）：先改預設管理員密碼並清空 `.env` 的 `ADMIN_PASSWORD`，再用真的手機實測、請家人試用；決定正式營業時再做「正式營業前要做」。
 
-**平常偶爾看一下**：UptimeRobot 有沒有寄 Down 通知；Oracle 的 Cost Analysis 是 0；`tail -5 ~/backup.log`、`tail -5 ~/renew-cert.log` 最後一行正常；更新網站照 D03 第 6 節（`git pull` → `build` → `up -d`）
+**平常偶爾看一下**：UptimeRobot 有沒有寄 Down 通知；Oracle 的 Cost Analysis 是 0；`tail -5 ~/backup.log`、`tail -5 ~/renew-cert.log` 最後一行正常；更新網站：`bash ~/mamashop/deploy/scripts/update.sh`（D03 第 6 節；會先備份、等健康檢查，失敗時告訴你怎麼退回上一版）
 
 **正式營業前要做**：買網域（換網域：DNS、`DOMAIN`、`SITE_URL`、重新申請憑證）；和綠界簽約，`.env` 換成正式商店資料並**刪掉**兩個 `-stage` 網址；寄信服務（`MAIL_*`）；`shop.js` 填真實商店資料；評估是否從 Oracle 免費主機搬到付費 VPS（免費主機可能被回收，換主機照 D05 第 6 節還原）
 
