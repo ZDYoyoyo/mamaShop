@@ -46,7 +46,7 @@ STATUS 欄位會顯示：
 |---|---|
 | db | `pg_isready`（資料庫能不能連線） |
 | backend | 呼叫 `/api/actuator/health`（也會檢查資料庫連線） |
-| web | 打開首頁 |
+| web | 打開 `http://127.0.0.1/nginx-health`（80 port 固定回 200，HTTP、HTTPS 模式都一樣） |
 | redis | `redis-cli ping` |
 | rabbitmq | `rabbitmq-diagnostics ping` |
 
@@ -148,4 +148,6 @@ docker stats --no-stream
 
 - **SSL 憑證到期提醒要付費方案**（UptimeRobot 2026/11）：沒有設定。保護靠兩層：每天 04:17 的自動續期（D04 演練過）；萬一真的過期，首頁監控會因為 HTTPS 連不上而 Down
 - 免費方案最短間隔 5 分鐘，最長要約 10 分鐘才會知道網站出問題
+- **web 從部署開始就一直 `unhealthy`，但網站正常**（2026-12-02 第一次用 `update.sh` 時發現）：健康檢查用 `http://localhost/...`，Oracle 主機的容器裡 `localhost` 先解析成 IPv6 的 `::1`，Nginx 只監聽 IPv4，wget 被拒絕。排查：`docker inspect --format '{{range .State.Health.Log}}{{.Output}}{{end}}' 容器` 看檢查的錯誤（`Connection refused`）；在容器裡改用 `wget -q -O - http://127.0.0.1/nginx-health` 回 `ok`。修正：健康檢查改用 `127.0.0.1`（backend 也一起改）。本機沒發生是因為本機的容器沒有 IPv6 loopback
+- 教訓：`ps` 看到 `unhealthy` 不能因為「網站好好的」就忽略；外部監控看不到容器內部的健康狀態
 - 建議：手機裝 UptimeRobot App 並勾選 Push，比 Email 快；也可以加一位家人當通知對象
