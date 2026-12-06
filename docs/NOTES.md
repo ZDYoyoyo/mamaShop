@@ -1771,3 +1771,13 @@ P 系列做完後整個專案檢查一次：PLAN 的完成狀況、後來的任�
 - ⚠️ **展示站**：公開的展示帳號 `test001@example.com` 大家共用，累積 3 筆待確認訂單後其他人就不能用它下單（訪客可以自己取消訂單）。需要的話在 Render 設 `ORDER_MAX_OPEN` 調高或設 0
 - 🔲 沒做「貨到付款訂單太久沒確認自動取消」：上限已經擋住大量佔庫存，自動取消可能誤取消家人還沒來得及看的正常訂單
 - 🔲 註冊仍然不需要驗證 email：攻擊者可以換帳號再佔 3 筆。真的遇到再考慮 email 驗證或註冊限流（之前已記錄為刻意未做）
+
+### 3. 登入失敗次數限制可以用假的 X-Forwarded-For 繞過（稽核列為待確認，原始碼面已修）
+
+- ✅ `deploy/nginx/site.conf`：`X-Forwarded-For` 改成 `$remote_addr`（覆寫），不再用 `$proxy_add_x_forwarded_for`（保留使用者送來的值再接在後面）
+  - 原因：後端 `SERVER_FORWARD_HEADERS_STRATEGY=native` 用 Spring Boot 預設的信任範圍，**所有私有網段（含 Docker 的 172.16/12）都被當成代理**。Nginx 看到的來源如果是 Docker 內部位址，後端就會往左拿使用者自己填的值當成真實 IP，換一個假 IP 就換一組登入失敗計數
+- ✅ 本機驗證（Docker 跑 `nginx:1.27-alpine` 載入這份設定，後端換成一個只印出 header 的小程式，送 `X-Forwarded-For: 198.51.100.77`）：
+  - 修改前後端收到 `198.51.100.77, 172.19.0.1`：而且 Nginx 看到的來源剛好就是 Docker gateway（`172.19.0.1`），正是會被繞過的情況
+  - 修改後只收到 `172.19.0.1`，假 IP 被丟掉；`nginx -t` 通過
+- ℹ️ 後端不用改：只有一個值時，就算它是私有位址也只會被當成來源 IP，不會再往左找
+- ⚠️ **還沒解決的另一半（部署設定，要在主機上確認）**：如果 IPv6 的連線是 docker-proxy 轉進來的，Nginx 看到的所有這類使用者都是同一個 Docker gateway 位址，會**共用**「同一個 IP 30 次」的計數（一個人猜錯太多次，所有 IPv6 使用者一起被鎖 15 分鐘）。檢查方式：主機上 `ss -tlnp | grep -E ':(80|443)'` 看有沒有 `docker-proxy` 聽 `[::]`，或 `docker compose logs web` 看外部請求的來源是不是 172.x。真的是的話，要讓 Nginx 直接聽 IPv6（`listen [::]:80;`）或開 Docker 的 IPv6／關 userland-proxy，這次沒做
