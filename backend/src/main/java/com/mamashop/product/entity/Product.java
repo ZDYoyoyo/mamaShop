@@ -15,8 +15,17 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.UpdateTimestamp;
 
+/**
+ * 商品。
+ *
+ * <p>@DynamicUpdate：UPDATE 只寫有變動的欄位。Hibernate 預設會寫回「所有欄位」，
+ * 後台改名稱／狀態／圖片時就會把載入當下的舊 stock 一起寫回，蓋掉同時間顧客下單扣掉的庫存（lost update）。
+ * 庫存一律透過 ProductRepository 的條件式 UPDATE（adjustStock／decreaseStock／increaseStock）在資料庫裡增減。
+ */
+@DynamicUpdate
 @Entity
 @Table(name = "products")
 public class Product {

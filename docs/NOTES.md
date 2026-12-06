@@ -1748,3 +1748,14 @@ P 系列做完後整個專案檢查一次：PLAN 的完成狀況、後來的任�
 - 🔲 之後如果要讓展示站也有圖片：把圖片存到雲端儲存空間（要改 `ImageStorageService`，是一個新功能）
 - 🔲 之後新增「一定需要 Redis 或 RabbitMQ 才能運作」的功能時，要記得展示站沒有這兩個
 
+
+## 資安稽核修正（Cloudflare security-audit skill，2026-12-06，稽核對象 commit f11c053）
+
+稽核只看原始碼＋本機沙箱，沒有對正式站或綠界發任何請求。報告沒有進版控（放在當次雲端 session 的暫存區）。依建議順序修了下面四項，其他「強化建議」這次都沒做。
+
+### 1. 後台改商品會蓋掉顧客扣的庫存（稽核等級 Low，已重現）
+
+- ✅ `Product` 加 `@DynamicUpdate`：UPDATE 只寫有變動的欄位。Hibernate 預設會寫回所有欄位，後台改名稱／狀態／圖片時把「載入當下的舊 stock」一起寫回，期間顧客下單扣掉的數量就不見了（可能超賣）
+- ✅ 新增 `AdminProductStockOverwriteTest`：把 `ProductCacheEvictor` 換成 mock，在「載入商品之後、寫回之前」用另一個交易扣 3 件並 commit。修正前兩個測試都是 10（失敗），修正後是 7
+- ℹ️ **沒有**把 `stock` 標成 `@Column(updatable = false)`：很多測試用 `setStock()` + `save()` 準備資料，改了會讓那些測試靜靜地失效
+- 🔲 沒加 `@Version`（樂觀鎖）：兩位管理員同時改同一個商品，後存的會蓋掉先存的「同一欄位」（例如狀態）。家庭小店管理員少，先不做；要做的話需要 Flyway migration 加 `version` 欄位
