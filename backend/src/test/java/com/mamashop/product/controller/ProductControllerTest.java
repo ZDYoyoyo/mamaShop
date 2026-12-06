@@ -86,7 +86,7 @@ class ProductControllerTest {
     @Test
     void detail_returnsProduct() throws Exception {
         when(productService.getOnSaleProduct(1L)).thenReturn(new ProductDetailResponse(
-                1L, "帆布托特包", "厚磅帆布", new BigDecimal("890.00"), 10, null, 2L, "手提包"));
+                1L, "帆布托特包", "厚磅帆布", new BigDecimal("890.00"), 10, null, 2L, "手提包", List.of()));
 
         mockMvc.perform(get("/api/products/1"))
                 .andExpect(status().isOk())

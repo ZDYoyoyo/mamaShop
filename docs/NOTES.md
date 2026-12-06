@@ -167,7 +167,7 @@ PR #1–#17 已 merge，但你還沒看過。B 系列完成後一起研究。建
 - ✅ 綠界**測試環境**在 HTTPS 網域上實際走過：電子地圖、測試卡付款、**付款通知真的送到主機**、建立物流單、列印寄件單
 
 **測試站階段要做**
-- 🔲 **改預設管理員密碼**：後台「管理員」→ 重設密碼，存回密碼管理器；之後把 `deploy/.env` 的 `ADMIN_PASSWORD=` 清空（`AdminAccountInitializer`：帳號已存在就不會再用它，留空會略過）
+- ✅ **改預設管理員密碼**（2026-12-06 店家已改）：後台「管理員」→ 重設密碼，存回密碼管理器；之後把 `deploy/.env` 的 `ADMIN_PASSWORD=` 清空（`AdminAccountInitializer`：帳號已存在就不會再用它，留空會略過）
 - 🔲 **真的手機實測**：iPhone 與 Android 各走一次完整流程（瀏覽、註冊、購物車、結帳、超商地圖、付款、我的訂單），特別留意 iPhone 點輸入框會不會放大、登入後有沒有回到結帳頁（F 系列只在模擬器測過）
 - 🔲 **物流狀態通知**：付款通知已實際收到，物流狀態通知（寄件、到店、取件）還沒實際收到過。綠界測試環境的物流單不一定會自動推進狀態，可以在綠界測試後台找「模擬物流狀態」之類的功能試一次
 - 🔲 **運費**：`shipping_methods` 是暫定值（宅配 100、超商 60），請家人確認後在後台「運費」調整
@@ -1828,3 +1828,43 @@ P 系列做完後整個專案檢查一次：PLAN 的完成狀況、後來的任�
 - 後端：`ShopInfoIntegrationTest`（有設定／沒設定）、`AccessControlTest` 加上 `/api/shop-info` 公開
 - 前端：`TermsView.spec`、`PrivacyView.spec`（改成讀 API）、`stores/shop.spec`、`CheckoutView.spec`（沒勾選不能送出；其他測試預設勾選）；lint、建置通過
 - 本機用 iPhone 13 尺寸截圖確認購物須知頁與結帳勾選（長文字會換行）
+
+## 商品多張圖片（PLAN 以外的新需求，2026-12-06）
+
+店家實際上架時提出：同一個商品會多角度拍攝。決定：**每個商品最多 8 張，第 1 張是封面**，後台用「設為封面／←／→／刪除」按鈕排序（不用拖曳：手機上拖曳容易誤觸）。
+
+### 做了什麼
+- 後端：
+  - Flyway `V5__product_images.sql`：新表 `product_images`（product_id、image_path、sort_order），既有的單張圖片搬過去當第 1 張
+  - `ProductImage` entity、`ProductImageRepository`
+  - `AdminProductImageService`：新增（加在最後）、刪除、移到指定位置
+  - `AdminProductController`：`POST /{id}/images`、`DELETE /{id}/images/{imageId}`、`PATCH /{id}/images/{imageId}/position`（body `{"position": 0}`）
+  - **舊的 `POST /{id}/image`（單張、換圖）移除**，前端同時改掉
+  - `AdminProductResponse` 加 `images`（[{id, url}]，只有單一商品的回應有，列表是 null）；`ProductDetailResponse` 加 `imageUrls`
+  - `ErrorCode.TOO_MANY_PRODUCT_IMAGES`（409）
+- 前端：
+  - `components/admin/ProductImageGrid.vue`：只負責顯示與發出 move／remove 事件，不呼叫 API
+  - `AdminProductFormView`：新增商品時圖片先放在瀏覽器（pending），建立商品後依序上傳；編輯商品時每個操作**立即儲存**（呼叫 API 後換成後端回傳的順序）。可以一次選多張，超過 8 張只取前面的
+  - `ProductDetailView`：大圖＋縮圖列、左右箭頭（頭尾相接）、「3 / 5」計數；只有一張時不顯示縮圖
+
+### 設計
+- **`products.image_path` 保留當封面副本**：商品列表、購物車、後台列表都只要封面；如果改成每次從 `product_images` 找第 1 張，列表每個商品都要多查一次（N+1）或寫 JOIN＋子查詢。代價是兩邊要同步：所有圖片操作都在同一個交易裡重新編號並寫回 `image_path`（`saveOrder`）
+- **先鎖商品再數張數**（`ProductRepository.findByIdForUpdate`，`SELECT ... FOR UPDATE`）：和 B 系列「先鎖會員再數未處理訂單」同一個問題——兩個請求同時數到 7 張就會一起變 9 張。測試 `concurrentUploads_neverExceedLimit` 同時送 12 張，只會成功 8 張
+  - 存檔（寫磁碟）放在鎖之前：鎖住商品這一列時，顧客下單扣這個商品的庫存也要等，鎖越短越好
+  - 鎖的查詢不 JOIN 分類：PostgreSQL 的 FOR UPDATE 會連 JOIN 進來的列一起鎖
+- **不設 UNIQUE(product_id, sort_order)**：調整順序要一次改好幾列，中途會互相撞到唯一約束（要嘛暫存負數、要嘛 deferrable constraint，都比較複雜）。順序在鎖住商品後由程式重新編號 0..n-1，查詢再加 `id` 當第二排序條件，結果固定
+- **一個「移到第幾個位置」API 取代三個按鈕的 API**：設為封面＝0、前移＝目前-1、後移＝目前+1，超過最後就放到最後
+- **檔案一致性**（沿用 B07 的做法）：新檔在 rollback 時刪掉（例如第 9 張被拒絕）；刪除的圖片在 commit 之後才刪檔
+- **圖片要屬於網址上的商品**：用 `/products/{A}/images/{B 的圖片 id}` 會回 404，不能跨商品刪圖
+- **Redis 快取的舊資料**：`ProductDetailResponse` 加欄位後，部署當下 Redis 裡可能還有沒有 `imageUrls` 的舊快取（TTL 10 分鐘）。record 的 compact constructor 遇到 null 時用封面補成一張，前端也有同樣的備援
+
+### 刻意沒做
+- 拖曳排序、圖片放大（lightbox）、手機左右滑動切換：先用按鈕與縮圖，實際用起來不夠再加
+- 購物車、訂單只顯示封面（本來就是）
+
+### 部署時要注意
+- 這版有 Flyway migration（V5），`update.sh` 啟動後端時會自動執行；既有商品的圖片會變成第 1 張，畫面不會有差別
+- 部署後到後台編輯任一商品，確認看得到「圖片 1 / 8」與原本的圖片
+
+### 之後要注意
+- `OrderNumberGeneratorTest.numbersAreNotRepeated` 偶爾會失敗（這次全套測試遇到 1 次，重跑 3 次都通過）：訂單編號後 10 位是亂數，產生 1 萬個時發生重複的機率約 0.5%（生日問題），是測試本身的機率問題，不是這次改動造成的。正式環境同一天不會有上萬筆訂單，而且 `order_no` 有唯一約束擋著。之後可以把測試數量降低或改成檢查碰撞時會重試

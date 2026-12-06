@@ -3,21 +3,32 @@
  * 後台新增／編輯商品（同一個元件：有 id 是編輯，沒有是新增）。
  *
  * 流程：
- * - 新增：先建立商品（預設下架）→ 有選圖片就上傳 → 回列表，確認無誤再上架
- * - 編輯：修改基本資料（PUT）→ 有換圖片就上傳 → 回列表
+ * - 新增：先建立商品（預設下架）→ 依序上傳選好的圖片 → 回列表，確認無誤再上架
+ * - 編輯：修改基本資料（PUT）→ 回列表。圖片的新增／刪除／排序「按了就儲存」，不用等按儲存
  * - 庫存：只有新增時填初始數量；之後要在列表用「庫存」增減（理由見 StockAdjustDialog）
  *
- * 圖片在瀏覽器先縮小、重新存成 JPG 再上傳（utils/image.js：變小、去掉 GPS 位置、HEIC 轉 JPG）。
+ * 圖片（最多 8 張，第 1 張是封面）：
+ * - 新增商品時商品還不存在、沒有 id 可以上傳，所以先存在瀏覽器（pending），建立後才依序上傳
+ * - 編輯時直接呼叫 API，畫面換成後端回傳的 images（後端排好的順序為準）
+ * - 兩種情況都用 ProductImageGrid 顯示，按鈕一樣
+ * 上傳前在瀏覽器先縮小、重新存成 JPG（utils/image.js：變小、去掉 GPS 位置、HEIC 轉 JPG）。
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
-import { createProduct, getAdminProduct, updateProduct, uploadProductImage } from '@/api/admin/products'
+import {
+  addProductImage,
+  createProduct,
+  deleteProductImage,
+  getAdminProduct,
+  moveProductImage,
+  updateProduct,
+} from '@/api/admin/products'
 import { getCategories } from '@/api/catalog'
 import LoadError from '@/components/LoadError.vue'
-import ProductImage from '@/components/ProductImage.vue'
+import ProductImageGrid from '@/components/admin/ProductImageGrid.vue'
 import { compressImage } from '@/utils/image'
 import { PRODUCT_STATUS } from '@/utils/labels'
 import { toFieldErrorMap } from '@/utils/validation'
@@ -32,6 +43,8 @@ const isEdit = computed(() => props.id !== null)
 
 const MAX_PRICE = 99_999_999.99 // NUMERIC(10,2)
 const MAX_STOCK = 100_000
+/** 和後端 AdminProductImageService.MAX_IMAGES 一致 */
+const MAX_IMAGES = 8
 
 const loading = ref(true)
 const loadError = ref('')
@@ -56,12 +69,21 @@ const serverErrors = ref({})
 const submitError = ref('')
 const submitting = ref(false)
 
-/** 新選的圖片（已壓縮）與預覽網址 */
-const newImage = ref(null)
-const newImagePreview = ref(null)
-const imageProcessing = ref(false)
+/** 新增商品時：待上傳的圖片 [{ key, blob, url }]（url 是瀏覽器裡的預覽網址 blob:...） */
+const pending = ref([])
+let pendingKey = 0
+/** 壓縮或上傳中、排序中 */
+const imageBusy = ref(false)
 const imageError = ref('')
 const fileInput = ref()
+
+/** 畫面上的圖片（依顯示順序）：編輯時是後端的 images，新增時是待上傳的清單 */
+const imageItems = computed(() =>
+  isEdit.value
+    ? (product.value?.images ?? []).map((image) => ({ key: image.id, url: image.url }))
+    : pending.value.map(({ key, url }) => ({ key, url })),
+)
+const remainingSlots = computed(() => MAX_IMAGES - imageItems.value.length)
 
 /** 載入時的表單內容：用來判斷有沒有改過（離開頁面前提醒） */
 let savedSnapshot = ''
@@ -104,31 +126,76 @@ function pickImage() {
 }
 
 async function onFileChange(event) {
-  const file = event.target.files?.[0]
-  event.target.value = '' // 清掉，下次選同一個檔案也會觸發 change
-  if (!file) return
+  // 先複製成陣列再清掉 input（清掉之後 files 也會跟著變空）；清掉是為了下次選同一個檔案也會觸發 change
+  const files = Array.from(event.target.files ?? [])
+  event.target.value = ''
+  if (!files.length) return
   imageError.value = ''
-  imageProcessing.value = true
+  const accepted = files.slice(0, remainingSlots.value)
+  if (accepted.length < files.length) {
+    imageError.value = `每個商品最多 ${MAX_IMAGES} 張，只加入前 ${accepted.length} 張`
+  }
+
+  imageBusy.value = true
   try {
-    const blob = await compressImage(file)
-    setNewImage(blob)
+    // 一張一張來：同時壓縮好幾張手機照片很吃記憶體，上傳順序也才會和選擇順序一樣
+    for (const file of accepted) {
+      const blob = await compressImage(file)
+      if (isEdit.value) {
+        product.value = await addProductImage(product.value.id, blob)
+      } else {
+        pending.value.push({ key: ++pendingKey, blob, url: URL.createObjectURL(blob) })
+      }
+    }
   } catch (e) {
     imageError.value = e.message
   } finally {
-    imageProcessing.value = false
+    imageBusy.value = false
   }
 }
 
-function setNewImage(blob) {
-  // 預覽網址（blob:...）用完要釋放，否則會一直佔記憶體
-  if (newImagePreview.value) URL.revokeObjectURL(newImagePreview.value)
-  newImage.value = blob
-  newImagePreview.value = blob ? URL.createObjectURL(blob) : null
+async function moveImage(from, to) {
+  if (!isEdit.value) {
+    const [item] = pending.value.splice(from, 1)
+    pending.value.splice(to, 0, item)
+    return
+  }
+  await runImageAction(() => moveProductImage(product.value.id, product.value.images[from].id, to))
 }
 
-onBeforeUnmount(() => setNewImage(null))
+async function removeImage(index) {
+  if (!isEdit.value) {
+    // 預覽網址（blob:...）用完要釋放，否則會一直佔記憶體
+    const [item] = pending.value.splice(index, 1)
+    URL.revokeObjectURL(item.url)
+    return
+  }
+  try {
+    await ElMessageBox.confirm('刪除後無法復原，確定要刪除這張圖片嗎？', '刪除圖片', {
+      confirmButtonText: '刪除',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+  } catch {
+    return
+  }
+  await runImageAction(() => deleteProductImage(product.value.id, product.value.images[index].id))
+}
 
-const imageSizeText = computed(() => (newImage.value ? `${Math.round(newImage.value.size / 1024)} KB` : ''))
+/** 編輯時的圖片操作：成功就換成後端回傳的商品（含最新順序），失敗顯示原因 */
+async function runImageAction(action) {
+  imageError.value = ''
+  imageBusy.value = true
+  try {
+    product.value = await action()
+  } catch (e) {
+    imageError.value = e.message
+  } finally {
+    imageBusy.value = false
+  }
+}
+
+onBeforeUnmount(() => pending.value.forEach((item) => URL.revokeObjectURL(item.url)))
 
 async function submit() {
   if (submitting.value) return
@@ -156,23 +223,22 @@ async function submit() {
   }
 
   saved = true
-  if (newImage.value) {
-    try {
-      await uploadProductImage(savedProduct.id, newImage.value)
-    } catch (e) {
-      submitting.value = false
-      if (isEdit.value) {
-        // 資料已經存好，只是圖片沒上傳成功：留在這頁讓管理員重試
-        saved = false
-        savedSnapshot = snapshot()
-        submitError.value = `資料已儲存，但圖片上傳失敗：${e.message}。請再按一次儲存重新上傳`
-      } else {
-        // 商品已經建立了（下架中）：帶到編輯頁重新上傳，避免再按一次又建立一個重複的商品
-        ElMessage.error({ message: `商品已建立，但圖片上傳失敗：${e.message}。請重新選擇圖片`, duration: 8000 })
-        router.replace({ name: 'admin-product-edit', params: { id: savedProduct.id } })
-      }
-      return
+  // 新增商品：依序上傳待上傳的圖片（編輯時圖片早就存好了，pending 一定是空的）
+  let uploaded = 0
+  try {
+    for (const item of pending.value) {
+      await addProductImage(savedProduct.id, item.blob)
+      uploaded++
     }
+  } catch (e) {
+    // 商品已經建立了（下架中）：帶到編輯頁補傳，避免再按一次又建立一個重複的商品
+    submitting.value = false
+    ElMessage.error({
+      message: `商品已建立，但第 ${uploaded + 1} 張圖片上傳失敗：${e.message}。已上傳 ${uploaded} 張，請在這頁補上其餘的圖片`,
+      duration: 8000,
+    })
+    router.replace({ name: 'admin-product-edit', params: { id: savedProduct.id } })
+    return
   }
 
   ElMessage.success(isEdit.value ? '已儲存' : '商品已建立（目前是下架狀態，確認無誤後在列表上架）')
@@ -181,7 +247,7 @@ async function submit() {
 
 // 改了還沒儲存就要離開（按返回、點選單）：先確認
 onBeforeRouteLeave(async () => {
-  if (saved || loading.value || (snapshot() === savedSnapshot && !newImage.value)) return true
+  if (saved || loading.value || (snapshot() === savedSnapshot && !pending.value.length)) return true
   try {
     await ElMessageBox.confirm('修改的內容還沒有儲存，確定要離開嗎？', '尚未儲存', {
       confirmButtonText: '離開',
@@ -221,23 +287,28 @@ onBeforeRouteLeave(async () => {
     @submit.prevent="submit"
   >
     <section class="card">
-      <h2>圖片</h2>
-      <div class="image-row">
-        <div class="image-preview">
-          <img v-if="newImagePreview" :src="newImagePreview" alt="新圖片預覽" />
-          <ProductImage v-else :src="product?.imageUrl" :alt="form.name" />
-        </div>
-        <div class="image-actions">
-          <!-- 用自己的按鈕觸發隱藏的 <input type="file">：比較好看，手機上也能直接開相簿或相機 -->
-          <input ref="fileInput" type="file" accept="image/*" class="file-input" @change="onFileChange" />
-          <el-button :loading="imageProcessing" @click="pickImage">
-            {{ newImage || product?.imageUrl ? '更換圖片' : '選擇圖片' }}
-          </el-button>
-          <el-button v-if="newImage" link type="danger" @click="setNewImage(null)">取消更換</el-button>
-          <p v-if="newImage" class="hint">已壓縮為 {{ imageSizeText }}，儲存時上傳</p>
-          <p v-else class="hint">手機照片會自動縮小，並移除拍攝地點等資訊</p>
-          <p v-if="imageError" class="error">{{ imageError }}</p>
-        </div>
+      <h2>圖片 <span class="count">{{ imageItems.length }} / {{ MAX_IMAGES }}</span></h2>
+      <p class="hint">
+        第 1 張是封面（商品列表顯示這張），可以用按鈕調整順序。
+        <template v-if="isEdit">圖片的新增、刪除、排序會<strong>立即儲存</strong>。</template>
+        <template v-else>按「建立商品」時依序上傳。</template>
+      </p>
+      <ProductImageGrid
+        v-if="imageItems.length"
+        :items="imageItems"
+        :disabled="imageBusy || submitting"
+        class="image-grid"
+        @move="moveImage"
+        @remove="removeImage"
+      />
+      <div class="image-actions">
+        <!-- 用自己的按鈕觸發隱藏的 <input type="file">：比較好看，手機上也能直接開相簿或相機。multiple：可以一次選多張 -->
+        <input ref="fileInput" type="file" accept="image/*" multiple class="file-input" @change="onFileChange" />
+        <el-button :loading="imageBusy" :disabled="remainingSlots <= 0 || submitting" @click="pickImage">
+          {{ remainingSlots > 0 ? '新增圖片' : `已達 ${MAX_IMAGES} 張上限` }}
+        </el-button>
+        <p class="hint">可以一次選多張；手機照片會自動縮小，並移除拍攝地點等資訊</p>
+        <p v-if="imageError" class="error">{{ imageError }}</p>
       </div>
     </section>
 
@@ -270,7 +341,7 @@ onBeforeRouteLeave(async () => {
 
     <el-alert v-if="submitError" :title="submitError" type="error" :closable="false" show-icon class="submit-error" />
     <div class="submit-row">
-      <el-button type="primary" size="large" native-type="submit" :loading="submitting" :disabled="imageProcessing">
+      <el-button type="primary" size="large" native-type="submit" :loading="submitting" :disabled="imageBusy">
         {{ isEdit ? '儲存' : '建立商品' }}
       </el-button>
     </div>
@@ -307,24 +378,19 @@ h2 {
   margin: 0 0 12px;
 }
 
-.image-row {
-  display: flex;
-  gap: 16px;
-  align-items: flex-start;
+.count {
+  margin-left: 6px;
+  font-size: 0.85rem;
+  font-weight: normal;
+  color: var(--color-muted);
 }
 
-.image-preview {
-  width: 120px;
-  flex-shrink: 0;
-  font-size: 0.75rem;
+.image-grid {
+  margin-top: 12px;
 }
 
-.image-preview img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 1;
-  object-fit: cover;
-  border-radius: 8px;
+.image-actions {
+  margin-top: 12px;
 }
 
 .file-input {
@@ -334,7 +400,12 @@ h2 {
 .hint {
   color: var(--color-muted);
   font-size: 0.85rem;
-  margin: 8px 0 0;
+  margin: 0;
+}
+
+.image-actions .hint,
+.image-actions .error {
+  margin-top: 8px;
 }
 
 .error {
@@ -361,10 +432,6 @@ h2 {
 }
 
 @media (max-width: 600px) {
-  .image-preview {
-    width: 96px;
-  }
-
   .submit-row .el-button {
     width: 100%;
   }

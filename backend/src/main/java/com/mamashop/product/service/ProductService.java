@@ -11,6 +11,7 @@ import com.mamashop.product.dto.ProductDetailResponse;
 import com.mamashop.product.dto.ProductSummaryResponse;
 import com.mamashop.product.entity.Product;
 import com.mamashop.product.entity.ProductStatus;
+import com.mamashop.product.repository.ProductImageRepository;
 import com.mamashop.product.repository.ProductRepository;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
@@ -29,9 +30,11 @@ public class ProductService {
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
 
     private final ProductRepository productRepository;
+    private final ProductImageRepository productImageRepository;
 
-    public ProductService(ProductRepository productRepository) {
+    public ProductService(ProductRepository productRepository, ProductImageRepository productImageRepository) {
         this.productRepository = productRepository;
+        this.productImageRepository = productImageRepository;
     }
 
     /**
@@ -70,7 +73,8 @@ public class ProductService {
     @Transactional(readOnly = true)
     public ProductDetailResponse getOnSaleProduct(Long id) {
         return productRepository.findByIdAndStatus(id, ProductStatus.ON_SALE)
-                .map(ProductDetailResponse::from)
+                .map(product -> ProductDetailResponse.from(product,
+                        productImageRepository.findByProductIdOrderBySortOrderAscIdAsc(id)))
                 .orElseThrow(() -> new NotFoundException("找不到商品"));
     }
 }

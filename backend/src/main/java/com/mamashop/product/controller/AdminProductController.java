@@ -5,10 +5,12 @@ import com.mamashop.common.response.ApiResponse;
 import com.mamashop.common.response.PageResponse;
 import com.mamashop.product.dto.AdminProductResponse;
 import com.mamashop.product.dto.ProductCreateRequest;
+import com.mamashop.product.dto.ProductImagePositionRequest;
 import com.mamashop.product.dto.ProductStatusRequest;
 import com.mamashop.product.dto.ProductUpdateRequest;
 import com.mamashop.product.dto.StockAdjustRequest;
 import com.mamashop.product.entity.ProductStatus;
+import com.mamashop.product.service.AdminProductImageService;
 import com.mamashop.product.service.AdminProductService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -20,6 +22,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -41,9 +44,12 @@ import org.springframework.web.multipart.MultipartFile;
 public class AdminProductController {
 
     private final AdminProductService adminProductService;
+    private final AdminProductImageService adminProductImageService;
 
-    public AdminProductController(AdminProductService adminProductService) {
+    public AdminProductController(AdminProductService adminProductService,
+                                  AdminProductImageService adminProductImageService) {
         this.adminProductService = adminProductService;
+        this.adminProductImageService = adminProductImageService;
     }
 
     /** 商品列表（含下架）。例如：GET /api/admin/products?status=OFF_SALE&page=1 */
@@ -95,11 +101,29 @@ public class AdminProductController {
         return ApiResponse.ok(adminProductService.adjustStock(id, request.delta()));
     }
 
-    /** 上傳／更換商品圖片（multipart/form-data，欄位名稱 file） */
-    @Operation(summary = "上傳／更換商品圖片（JPG、PNG、WebP，10MB 以內）")
-    @PostMapping(value = "/{id}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ApiResponse<AdminProductResponse> uploadImage(@PathVariable @Positive Long id,
-                                                         @RequestPart("file") MultipartFile file) {
-        return ApiResponse.ok(adminProductService.uploadImage(id, file));
+    // ===== 圖片（最多 8 張，第 1 張是封面）。每個操作都回傳整個商品（含排好順序的 images），前端直接換掉畫面上的資料 =====
+
+    /** 新增一張圖片，放在最後（multipart/form-data，欄位名稱 file） */
+    @Operation(summary = "新增商品圖片（JPG、PNG、WebP，10MB 以內，最多 8 張）")
+    @PostMapping(value = "/{id}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<AdminProductResponse> addImage(@PathVariable @Positive Long id,
+                                                      @RequestPart("file") MultipartFile file) {
+        return ApiResponse.ok(adminProductImageService.addImage(id, file));
+    }
+
+    @Operation(summary = "刪除商品圖片（刪掉封面的話，下一張變封面）")
+    @DeleteMapping("/{id}/images/{imageId}")
+    public ApiResponse<AdminProductResponse> deleteImage(@PathVariable @Positive Long id,
+                                                         @PathVariable @Positive Long imageId) {
+        return ApiResponse.ok(adminProductImageService.deleteImage(id, imageId));
+    }
+
+    /** 調整順序：{"position": 0} 設為封面；前移／後移送目前位置 -1／+1 */
+    @Operation(summary = "調整商品圖片順序（position 0 = 封面）")
+    @PatchMapping("/{id}/images/{imageId}/position")
+    public ApiResponse<AdminProductResponse> moveImage(@PathVariable @Positive Long id,
+                                                       @PathVariable @Positive Long imageId,
+                                                       @Valid @RequestBody ProductImagePositionRequest request) {
+        return ApiResponse.ok(adminProductImageService.moveImage(id, imageId, request.position()));
     }
 }

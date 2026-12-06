@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -13,7 +15,10 @@ import com.mamashop.category.entity.Category;
 import com.mamashop.category.repository.CategoryRepository;
 import com.mamashop.product.entity.Product;
 import com.mamashop.product.entity.ProductStatus;
+import com.mamashop.common.exception.BusinessException;
+import com.mamashop.product.repository.ProductImageRepository;
 import com.mamashop.product.repository.ProductRepository;
+import com.mamashop.product.service.AdminProductImageService;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -22,7 +27,15 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterEach;
@@ -31,14 +44,16 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 /**
- * 圖片上傳。這個測試刻意「不」加 @Transactional：
- * 舊圖片要在交易 commit 之後才刪除，測試交易最後會 rollback，就測不到這個行為。
+ * 商品圖片（最多 8 張，第 1 張是封面）。這個測試刻意「不」加 @Transactional：
+ * 刪掉的圖片檔要在交易 commit 之後才刪除，測試交易最後會 rollback，就測不到這個行為。
  * 所以資料改在 @AfterEach 自己清掉，圖片存到暫存目錄。
  */
 @SpringBootTest(properties = {
@@ -61,6 +76,12 @@ class ProductImageUploadTest {
     @Autowired
     private CategoryRepository categoryRepository;
 
+    @Autowired
+    private ProductImageRepository productImageRepository;
+
+    @Autowired
+    private AdminProductImageService adminProductImageService;
+
     private Category category;
     private Product product;
 
@@ -70,13 +91,7 @@ class ProductImageUploadTest {
         category.setName("圖片測試分類");
         category = categoryRepository.save(category);
 
-        product = new Product();
-        product.setCategory(category);
-        product.setName("圖片測試商品");
-        product.setPrice(new BigDecimal("100"));
-        product.setStock(1);
-        product.setStatus(ProductStatus.ON_SALE);
-        product = productRepository.save(product);
+        product = productRepository.save(newProduct("圖片測試商品"));
     }
 
     @AfterEach
@@ -108,16 +123,147 @@ class ProductImageUploadTest {
     }
 
     @Test
-    void replaceImage_deletesOldFileAfterCommit() throws Exception {
-        String first = imageUrlOf(upload(new MockMultipartFile("file", "a.png", "image/png", png(10))));
-        Path firstFile = UPLOAD_DIR.resolve(first.substring("/uploads/".length()));
-        assertThat(firstFile).exists();
+    void multipleImages_firstIsCover_detailListsAllInOrder() throws Exception {
+        String first = imageUrlOf(upload(png("a.png", 10)));
+        String body = upload(png("b.png", 12)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
 
-        String second = imageUrlOf(upload(new MockMultipartFile("file", "b.png", "image/png", png(12))));
+        // 第 2 張加在後面，封面還是第 1 張
+        assertThat((String) JsonPath.read(body, "$.data.imageUrl")).isEqualTo(first);
+        List<String> urls = JsonPath.read(body, "$.data.images[*].url");
+        assertThat(urls).hasSize(2).first().isEqualTo(first);
 
-        assertThat(second).isNotEqualTo(first);
-        assertThat(firstFile).doesNotExist();
-        assertThat(UPLOAD_DIR.resolve(second.substring("/uploads/".length()))).exists();
+        mockMvc.perform(get("/api/products/" + product.getId()))
+                .andExpect(jsonPath("$.data.imageUrl").value(first))
+                .andExpect(jsonPath("$.data.imageUrls.length()").value(2))
+                .andExpect(jsonPath("$.data.imageUrls[0]").value(first))
+                .andExpect(jsonPath("$.data.imageUrls[1]").value(urls.get(1)));
+    }
+
+    @Test
+    void ninthImage_isRejected_andItsFileIsDeleted() throws Exception {
+        for (int i = 0; i < AdminProductImageService.MAX_IMAGES; i++) {
+            upload(png("p" + i + ".png", 10 + i)).andExpect(status().isOk());
+        }
+        long filesBefore = countFiles();
+
+        upload(png("p9.png", 30))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("TOO_MANY_PRODUCT_IMAGES"));
+
+        // 檔案在檢查張數之前就存了，交易 rollback 後要刪掉，不能留下沒人用的檔案
+        assertThat(countFiles()).isEqualTo(filesBefore);
+        assertThat(imageCount()).isEqualTo(AdminProductImageService.MAX_IMAGES);
+    }
+
+    /** 同一個商品同時上傳 12 張：只能成功 8 張（沒鎖商品的話，好幾個請求會同時數到 7 張而都通過） */
+    @Test
+    void concurrentUploads_neverExceedLimit() throws Exception {
+        int threads = 12;
+        long filesBefore = countFiles();
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        int succeeded = 0;
+        int rejected = 0;
+        try {
+            List<Future<?>> futures = new ArrayList<>();
+            for (int i = 0; i < threads; i++) {
+                MockMultipartFile file = png("c" + i + ".png", 10 + i);
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    return adminProductImageService.addImage(product.getId(), file);
+                }));
+            }
+            start.countDown();
+            for (Future<?> future : futures) {
+                try {
+                    future.get(60, TimeUnit.SECONDS);
+                    succeeded++;
+                } catch (ExecutionException e) {
+                    assertThat(e.getCause()).isInstanceOf(BusinessException.class);
+                    rejected++;
+                }
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(succeeded).isEqualTo(AdminProductImageService.MAX_IMAGES);
+        assertThat(rejected).isEqualTo(threads - AdminProductImageService.MAX_IMAGES);
+        assertThat(imageCount()).isEqualTo(AdminProductImageService.MAX_IMAGES);
+        // 被拒絕的 4 張，存好的檔案也要被刪掉
+        assertThat(countFiles() - filesBefore).isEqualTo(AdminProductImageService.MAX_IMAGES);
+    }
+
+    @Test
+    void moveImage_toPositionZero_becomesCover() throws Exception {
+        upload(png("a.png", 10));
+        upload(png("b.png", 11));
+        String body = upload(png("c.png", 12)).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        List<Integer> ids = JsonPath.read(body, "$.data.images[*].id");
+        List<String> urls = JsonPath.read(body, "$.data.images[*].url");
+
+        // 第 3 張設為封面 → 順序變成 c, a, b
+        move(ids.get(2), 0)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.imageUrl").value(urls.get(2)))
+                .andExpect(jsonPath("$.data.images[*].id").value(contains(ids.get(2), ids.get(0), ids.get(1))));
+
+        // 超過最後一個位置 → 放到最後：a, b, c → 這裡把 c 移到 99 → a, b, c
+        move(ids.get(2), 99)
+                .andExpect(jsonPath("$.data.imageUrl").value(urls.get(0)))
+                .andExpect(jsonPath("$.data.images[*].id").value(contains(ids.get(0), ids.get(1), ids.get(2))));
+
+        // 商品列表／購物車讀的 products.image_path 也跟著變
+        assertThat(productRepository.findById(product.getId()).orElseThrow().getImagePath())
+                .isEqualTo(urls.get(0).substring("/uploads/".length()));
+    }
+
+    @Test
+    void deleteCover_nextBecomesCover_andFileIsDeletedAfterCommit() throws Exception {
+        upload(png("a.png", 10));
+        String body = upload(png("b.png", 11)).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        List<Integer> ids = JsonPath.read(body, "$.data.images[*].id");
+        List<String> urls = JsonPath.read(body, "$.data.images[*].url");
+        Path coverFile = UPLOAD_DIR.resolve(urls.get(0).substring("/uploads/".length()));
+        assertThat(coverFile).exists();
+
+        delete(ids.get(0))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.imageUrl").value(urls.get(1)))
+                .andExpect(jsonPath("$.data.images.length()").value(1));
+        assertThat(coverFile).doesNotExist();
+
+        // 最後一張也刪掉 → 沒有封面
+        delete(ids.get(1)).andExpect(jsonPath("$.data.imageUrl").doesNotExist());
+        assertThat(productRepository.findById(product.getId()).orElseThrow().getImagePath()).isNull();
+    }
+
+    @Test
+    void imageOfAnotherProduct_isNotFound() throws Exception {
+        String body = upload(png("a.png", 10)).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        Integer imageId = JsonPath.read(body, "$.data.images[0].id");
+        Product other = productRepository.save(newProduct("別的商品"));
+        try {
+            // 網址寫別的商品 id：不能透過它刪掉、搬動這個商品的圖片
+            mockMvc.perform(MockMvcRequestBuilders.delete(
+                            "/api/admin/products/" + other.getId() + "/images/" + imageId))
+                    .andExpect(status().isNotFound());
+            mockMvc.perform(patch("/api/admin/products/" + other.getId() + "/images/" + imageId + "/position")
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"position\":0}"))
+                    .andExpect(status().isNotFound());
+        } finally {
+            productRepository.deleteById(other.getId());
+        }
+        assertThat(imageCount()).isEqualTo(1);
+    }
+
+    @Test
+    void negativePosition_isRejected() throws Exception {
+        String body = upload(png("a.png", 10)).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        Integer imageId = JsonPath.read(body, "$.data.images[0].id");
+
+        move(imageId, -1).andExpect(status().isBadRequest());
     }
 
     @Test
@@ -144,7 +290,7 @@ class ProductImageUploadTest {
 
     @Test
     void missingFile_returns400() throws Exception {
-        mockMvc.perform(multipart("/api/admin/products/" + product.getId() + "/image"))
+        mockMvc.perform(multipart("/api/admin/products/" + product.getId() + "/images"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.fieldErrors[0].field").value("file"));
     }
@@ -158,8 +304,36 @@ class ProductImageUploadTest {
 
     // ===== helpers =====
 
+    private Product newProduct(String name) {
+        Product p = new Product();
+        p.setCategory(category);
+        p.setName(name);
+        p.setPrice(new BigDecimal("100"));
+        p.setStock(1);
+        p.setStatus(ProductStatus.ON_SALE);
+        return p;
+    }
+
+    private ResultActions move(Integer imageId, int position) throws Exception {
+        return mockMvc.perform(patch("/api/admin/products/" + product.getId() + "/images/" + imageId + "/position")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"position\":" + position + "}"));
+    }
+
+    private ResultActions delete(Integer imageId) throws Exception {
+        return mockMvc.perform(MockMvcRequestBuilders.delete(
+                "/api/admin/products/" + product.getId() + "/images/" + imageId));
+    }
+
+    private long imageCount() {
+        return productImageRepository.findByProductIdOrderBySortOrderAscIdAsc(product.getId()).size();
+    }
+
+    private static MockMultipartFile png(String name, int size) throws IOException {
+        return new MockMultipartFile("file", name, "image/png", png(size));
+    }
+
     private ResultActions upload(MockMultipartFile file) throws Exception {
-        return mockMvc.perform(multipart("/api/admin/products/" + product.getId() + "/image").file(file));
+        return mockMvc.perform(multipart("/api/admin/products/" + product.getId() + "/images").file(file));
     }
 
     private String imageUrlOf(ResultActions result) throws Exception {
