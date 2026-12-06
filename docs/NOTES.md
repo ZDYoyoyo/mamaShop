@@ -1759,3 +1759,15 @@ P 系列做完後整個專案檢查一次：PLAN 的完成狀況、後來的任�
 - ✅ 新增 `AdminProductStockOverwriteTest`：把 `ProductCacheEvictor` 換成 mock，在「載入商品之後、寫回之前」用另一個交易扣 3 件並 commit。修正前兩個測試都是 10（失敗），修正後是 7
 - ℹ️ **沒有**把 `stock` 標成 `@Column(updatable = false)`：很多測試用 `setStock()` + `save()` 準備資料，改了會讓那些測試靜靜地失效
 - 🔲 沒加 `@Version`（樂觀鎖）：兩位管理員同時改同一個商品，後存的會蓋掉先存的「同一欄位」（例如狀態）。家庭小店管理員少，先不做；要做的話需要 Flyway migration 加 `version` 欄位
+
+### 2. 一個帳號可以用貨到付款訂單佔住全部庫存（稽核等級 Medium，已重現）
+
+- ✅ 下單時檢查這位顧客「待付款＋待確認」的訂單數，達上限就回 `TOO_MANY_OPEN_ORDERS`（409，訊息「您還有未處理的訂單…」），庫存不會扣
+  - 上限是設定 `app.order.max-open-orders`（環境變數 `ORDER_MAX_OPEN`），預設 3；`docker-compose.prod.yml` 已加上這個變數。0 = 不限制
+  - 前端不用改：結帳頁遇到沒特別處理的錯誤會直接顯示後端的訊息
+- ✅ **先鎖會員再數**（`UserRepository.findByIdForUpdate`，`SELECT ... FOR UPDATE`）：只「先數再建立」的話，同一個人同時送出好幾筆，每一筆都數到舊的數量而全部通過。實測拿掉鎖時 10 筆同時送出會成功 6 筆，加上鎖剛好 3 筆
+  - 鎖的順序固定是「會員 → 商品」，不會和其他下單形成死結；不同會員鎖不同列，互不影響
+- ✅ 測試設定預設 `max-open-orders=0`：`OrderConcurrencyTest` 等測試用同一個帳號同時下幾十筆，開著上限會讓它們失去意義。新的 `OpenOrderLimitIntegrationTest` 自己設成 3（第 4 筆被擋、取消一筆後可再下、不影響別的顧客、10 筆同時只成功 3 筆）
+- ⚠️ **展示站**：公開的展示帳號 `test001@example.com` 大家共用，累積 3 筆待確認訂單後其他人就不能用它下單（訪客可以自己取消訂單）。需要的話在 Render 設 `ORDER_MAX_OPEN` 調高或設 0
+- 🔲 沒做「貨到付款訂單太久沒確認自動取消」：上限已經擋住大量佔庫存，自動取消可能誤取消家人還沒來得及看的正常訂單
+- 🔲 註冊仍然不需要驗證 email：攻擊者可以換帳號再佔 3 筆。真的遇到再考慮 email 驗證或註冊限流（之前已記錄為刻意未做）

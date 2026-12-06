@@ -27,7 +27,9 @@ import com.mamashop.user.entity.User;
 import com.mamashop.user.repository.UserRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.function.Function;
@@ -69,6 +71,8 @@ public class OrderService {
     private static final int MAX_QUANTITY_PER_PRODUCT = 99;
     /** orders.total_amount 是 NUMERIC(10,2)，超過會在寫入時出錯，先擋下 */
     private static final BigDecimal MAX_ORDER_AMOUNT = new BigDecimal("99999999.99");
+    /** 「未處理」的訂單：已經扣了庫存，但賣家還沒確認／顧客還沒付款 */
+    private static final Set<OrderStatus> OPEN_STATUSES = EnumSet.of(OrderStatus.PENDING_PAYMENT, OrderStatus.PENDING_CONFIRM);
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
 
     private final ProductRepository productRepository;
@@ -86,6 +90,13 @@ public class OrderService {
      */
     @Value("${app.payment.ecpay.enabled:false}")
     private boolean onlinePaymentEnabled;
+
+    /**
+     * 每位會員最多幾筆未處理訂單（0 = 不限制）。
+     * 同樣用欄位注入：單元測試預設 0（不限制），需要時用 ReflectionTestUtils 設定
+     */
+    @Value("${app.order.max-open-orders:3}")
+    private int maxOpenOrders;
 
     public OrderService(ProductRepository productRepository,
                         ShippingMethodRepository shippingMethodRepository,
@@ -128,6 +139,10 @@ public class OrderService {
         ShippingMethod shippingMethod = shippingMethodRepository.findByCode(request.shippingMethod())
                 .filter(ShippingMethod::isEnabled)
                 .orElseThrow(() -> new BusinessException(ErrorCode.SHIPPING_METHOD_UNAVAILABLE));
+
+        // 未處理訂單上限：下單就扣庫存，貨到付款的訂單又不會逾時取消，
+        // 不限制的話一個帳號可以一直下單把全部庫存佔住（資安稽核）
+        checkOpenOrderLimit(userId);
 
         // 3. 扣庫存（任何一個失敗 → 例外 → 整筆回滾）
         orderStockService.deduct(quantities);
@@ -195,6 +210,26 @@ public class OrderService {
         }
 
         return OrderDetailResponse.from(order);
+    }
+
+    /**
+     * 檢查這位會員的未處理訂單（待付款＋待確認）是否已達上限。
+     *
+     * <p>為什麼要先鎖會員：只有「先數再建立」的話，同一個人同時送出好幾筆，
+     * 每一筆數到的都是舊的數量，全部都會通過。鎖住會員那一列之後，同一個人的下單要排隊，
+     * 第二筆會等第一筆的交易結束（commit 後訂單已存在），才數到正確的數量。
+     *
+     * <p>鎖的順序固定是「會員 → 商品」（扣庫存在後面），不會和其他下單互相等待形成死結。
+     */
+    private void checkOpenOrderLimit(Long userId) {
+        if (maxOpenOrders <= 0) {
+            return;
+        }
+        userRepository.findByIdForUpdate(userId);
+        long open = orderRepository.countByUserIdAndStatusIn(userId, OPEN_STATUSES);
+        if (open >= maxOpenOrders) {
+            throw new BusinessException(ErrorCode.TOO_MANY_OPEN_ORDERS);
+        }
     }
 
     // ===== B09：我的訂單 =====

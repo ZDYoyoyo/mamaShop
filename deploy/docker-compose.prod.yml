@@ -113,6 +113,8 @@ services:
       MAIL_FROM: ${MAIL_FROM:-}
       # 宅配送達後多久自動完成（M02），預設 7d
       ORDER_AUTO_COMPLETE_AFTER: ${ORDER_AUTO_COMPLETE_AFTER:-7d}
+      # 每位顧客最多幾筆待付款／待確認的訂單，預設 3
+      ORDER_MAX_OPEN: ${ORDER_MAX_OPEN:-3}
       # 線上付款（P01）。ECPAY_ENABLED 沒設定 = 只有貨到付款
       ECPAY_ENABLED: ${ECPAY_ENABLED:-false}
       ECPAY_MERCHANT_ID: ${ECPAY_MERCHANT_ID:-}

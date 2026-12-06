@@ -5,6 +5,7 @@ import com.mamashop.order.entity.OrderStatus;
 import com.mamashop.shipping.entity.ShippingMethodCode;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -25,6 +26,9 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
      * 所以這裡不 JOIN，改用 hibernate.default_batch_fetch_size 一次用 IN 查回這一頁所有訂單的明細。
      */
     Page<Order> findByUserId(Long userId, Pageable pageable);
+
+    /** 這位會員有幾筆訂單在這些狀態（下單時檢查未處理訂單上限） */
+    long countByUserIdAndStatusIn(Long userId, Collection<OrderStatus> statuses);
 
     /**
      * 查詢條件同時帶 orderNo 與 userId：別人的訂單直接查不到（回 404），
