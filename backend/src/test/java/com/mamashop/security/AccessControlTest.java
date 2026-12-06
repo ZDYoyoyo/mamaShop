@@ -58,7 +58,7 @@ class AccessControlTest {
 
         /** 把 {id}、{orderNo} 換成假的值 */
         String samplePath() {
-            return pattern.replace("{id}", "999999999").replace("{orderNo}", "M0000000000000000");
+            return pattern.replace("{id}", "999999999").replace("{imageId}", "999999999").replace("{orderNo}", "M0000000000000000");
         }
 
         @Override
@@ -105,7 +105,9 @@ class AccessControlTest {
                 e("PUT", "/api/admin/products/{id}", Access.ADMIN),
                 e("PATCH", "/api/admin/products/{id}/status", Access.ADMIN),
                 e("PATCH", "/api/admin/products/{id}/stock", Access.ADMIN),
-                e("POST", "/api/admin/products/{id}/image", Access.ADMIN),
+                e("POST", "/api/admin/products/{id}/images", Access.ADMIN),
+                e("DELETE", "/api/admin/products/{id}/images/{imageId}", Access.ADMIN),
+                e("PATCH", "/api/admin/products/{id}/images/{imageId}/position", Access.ADMIN),
                 e("GET", "/api/admin/shipping-methods", Access.ADMIN),
                 e("PUT", "/api/admin/shipping-methods/{id}", Access.ADMIN),
                 e("GET", "/api/admin/dashboard", Access.ADMIN),

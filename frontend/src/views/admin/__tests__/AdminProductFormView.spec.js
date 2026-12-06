@@ -7,13 +7,22 @@ vi.mock('@/api/admin/products', () => ({
   getAdminProduct: vi.fn(),
   createProduct: vi.fn(),
   updateProduct: vi.fn(),
-  uploadProductImage: vi.fn(),
+  addProductImage: vi.fn(),
+  deleteProductImage: vi.fn(),
+  moveProductImage: vi.fn(),
 }))
 vi.mock('@/api/catalog', () => ({ getCategories: vi.fn() }))
 // jsdom 沒有 canvas：圖片壓縮換成假的（壓縮本身在瀏覽器實測）
 vi.mock('@/utils/image', () => ({ compressImage: vi.fn() }))
 
-import { createProduct, getAdminProduct, updateProduct, uploadProductImage } from '@/api/admin/products'
+import {
+  addProductImage,
+  createProduct,
+  deleteProductImage,
+  getAdminProduct,
+  moveProductImage,
+  updateProduct,
+} from '@/api/admin/products'
 import { getCategories } from '@/api/catalog'
 import { ApiError } from '@/api/http'
 import { routes } from '@/router'
@@ -31,6 +40,10 @@ const EXISTING = {
   stock: 30,
   imageUrl: '/uploads/products/a.jpg',
   status: 'ON_SALE',
+  images: [
+    { id: 11, url: '/uploads/products/a.jpg' },
+    { id: 12, url: '/uploads/products/b.jpg' },
+  ],
 }
 
 async function mountForm(url, props = {}) {
@@ -55,10 +68,25 @@ async function chooseCategory(name) {
   await settle()
 }
 
-async function pickFile(wrapper) {
+async function pickFile(wrapper, count = 1) {
   const input = wrapper.find('input[type=file]')
-  Object.defineProperty(input.element, 'files', { value: [new File(['x'], 'IMG_0001.HEIC')], configurable: true })
+  const files = Array.from({ length: count }, (_, i) => new File(['x'], `IMG_000${i}.HEIC`))
+  Object.defineProperty(input.element, 'files', { value: files, configurable: true })
   await input.trigger('change')
+  await settle()
+}
+
+/** 第 index 張圖片上的按鈕 */
+function imageButton(wrapper, index, text) {
+  return wrapper
+    .find(`[data-test="image-${index}"]`)
+    .findAll('button')
+    .find((b) => b.text() === text || b.attributes('aria-label')?.includes(text))
+}
+
+async function confirmDialog() {
+  await settle()
+  document.querySelector('.el-message-box__btns .el-button--primary').click()
   await settle()
 }
 
@@ -66,12 +94,13 @@ describe('AdminProductFormView', () => {
   beforeEach(() => {
     document.body.innerHTML = ''
     setActivePinia(createPinia())
-    for (const fn of [createProduct, getAdminProduct, updateProduct, uploadProductImage, compressImage]) vi.mocked(fn).mockReset()
+    for (const fn of [createProduct, getAdminProduct, updateProduct, addProductImage, deleteProductImage, moveProductImage, compressImage]) vi.mocked(fn).mockReset()
     vi.mocked(getCategories).mockResolvedValue([
       { id: 1, name: '手提包' },
       { id: 2, name: '布料' },
     ])
-    URL.createObjectURL = vi.fn(() => 'blob:preview')
+    let blobCount = 0
+    URL.createObjectURL = vi.fn(() => `blob:preview-${++blobCount}`)
     URL.revokeObjectURL = vi.fn()
   })
 
@@ -91,30 +120,63 @@ describe('AdminProductFormView', () => {
     expect(createProduct).not.toHaveBeenCalled()
   })
 
-  it('新增：送出基本資料與初始庫存，再上傳壓縮後的圖片，回到列表', async () => {
-    const compressed = new Blob(['jpg'], { type: 'image/jpeg' })
-    vi.mocked(compressImage).mockResolvedValue(compressed)
-    vi.mocked(createProduct).mockResolvedValue({ ...EXISTING, id: 9, status: 'OFF_SALE' })
-    vi.mocked(uploadProductImage).mockResolvedValue({})
+  it('新增：送出基本資料與初始庫存，再依畫面順序上傳圖片，回到列表', async () => {
+    const first = new Blob(['1'], { type: 'image/jpeg' })
+    const second = new Blob(['2'], { type: 'image/jpeg' })
+    vi.mocked(compressImage).mockResolvedValueOnce(first).mockResolvedValueOnce(second)
+    vi.mocked(createProduct).mockResolvedValue({ ...EXISTING, id: 9, status: 'OFF_SALE', images: [] })
+    vi.mocked(addProductImage).mockResolvedValue({})
     const { wrapper, router } = await mountForm('/admin/products/new')
 
     await chooseCategory('手提包')
     await type(wrapper, '.el-form-item:nth-of-type(2) input', '  新包包  ')
     await type(wrapper, '.number input', '1280')
-    await pickFile(wrapper)
-    expect(wrapper.text()).toContain('已壓縮為')
+    await pickFile(wrapper, 2)
+    expect(wrapper.text()).toContain('2 / 8')
+    expect(wrapper.find('[data-test="image-0"] .cover-tag').exists()).toBe(true)
+
+    // 第 2 張設為封面：還沒建立商品，只在畫面上調整，不呼叫 API
+    await imageButton(wrapper, 1, '設為封面').trigger('click')
+    expect(moveProductImage).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-test="image-0"] img').attributes('src')).toBe('blob:preview-2')
+
     await wrapper.find('form').trigger('submit')
     await settle()
 
     expect(createProduct).toHaveBeenCalledWith({ categoryId: 1, name: '新包包', description: null, price: 1280, stock: 0 })
-    expect(uploadProductImage).toHaveBeenCalledWith(9, compressed)
+    expect(vi.mocked(addProductImage).mock.calls).toEqual([
+      [9, second],
+      [9, first],
+    ])
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('admin-products'))
+  })
+
+  it('新增：待上傳的圖片可以移除', async () => {
+    vi.mocked(compressImage).mockResolvedValue(new Blob(['x']))
+    const { wrapper } = await mountForm('/admin/products/new')
+
+    await pickFile(wrapper, 2)
+    await imageButton(wrapper, 0, '刪除').trigger('click')
+
+    expect(wrapper.text()).toContain('1 / 8')
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview-1')
+  })
+
+  it('一次選太多張：只加入到 8 張為止', async () => {
+    vi.mocked(compressImage).mockResolvedValue(new Blob(['x']))
+    const { wrapper } = await mountForm('/admin/products/new')
+
+    await pickFile(wrapper, 10)
+
+    expect(compressImage).toHaveBeenCalledTimes(8)
+    expect(wrapper.text()).toContain('最多 8 張')
+    expect(wrapper.find('.image-actions .el-button').attributes('disabled')).toBeDefined()
   })
 
   it('新增成功但圖片上傳失敗：帶到編輯頁（避免重複建立）', async () => {
     vi.mocked(compressImage).mockResolvedValue(new Blob(['jpg']))
     vi.mocked(createProduct).mockResolvedValue({ ...EXISTING, id: 9 })
-    vi.mocked(uploadProductImage).mockRejectedValue(new ApiError({ status: 0, code: 'TIMEOUT', message: '連線逾時，請稍後再試' }))
+    vi.mocked(addProductImage).mockRejectedValue(new ApiError({ status: 0, code: 'TIMEOUT', message: '連線逾時，請稍後再試' }))
     const { wrapper, router } = await mountForm('/admin/products/new')
 
     await chooseCategory('手提包')
@@ -150,8 +212,94 @@ describe('AdminProductFormView', () => {
     await settle()
 
     expect(updateProduct).toHaveBeenCalledWith('7', { categoryId: 2, name: '日本棉麻布', description: '寬幅 110 cm', price: 200 })
-    expect(uploadProductImage).not.toHaveBeenCalled()
+    expect(addProductImage).not.toHaveBeenCalled()
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('admin-products'))
+  })
+
+  it('編輯：顯示目前的圖片，第 1 張標示封面', async () => {
+    vi.mocked(getAdminProduct).mockResolvedValue(EXISTING)
+    const { wrapper } = await mountForm('/admin/products/7/edit', { id: '7' })
+
+    expect(wrapper.text()).toContain('2 / 8')
+    expect(wrapper.find('[data-test="image-0"] .cover-tag').exists()).toBe(true)
+    expect(wrapper.find('[data-test="image-1"] .cover-tag').exists()).toBe(false)
+    // 封面本身不需要「設為封面」按鈕
+    expect(imageButton(wrapper, 0, '設為封面')).toBeUndefined()
+    // 第 1 張不能再往前、最後一張不能再往後
+    expect(imageButton(wrapper, 0, '往前移').attributes('disabled')).toBeDefined()
+    expect(imageButton(wrapper, 1, '往後移').attributes('disabled')).toBeDefined()
+  })
+
+  it('編輯：設為封面立即呼叫 API，畫面換成後端回傳的順序', async () => {
+    vi.mocked(getAdminProduct).mockResolvedValue(EXISTING)
+    vi.mocked(moveProductImage).mockResolvedValue({
+      ...EXISTING,
+      imageUrl: '/uploads/products/b.jpg',
+      images: [EXISTING.images[1], EXISTING.images[0]],
+    })
+    const { wrapper } = await mountForm('/admin/products/7/edit', { id: '7' })
+
+    await imageButton(wrapper, 1, '設為封面').trigger('click')
+    await settle()
+
+    expect(moveProductImage).toHaveBeenCalledWith(7, 12, 0)
+    expect(wrapper.find('[data-test="image-0"] img').attributes('src')).toBe('/uploads/products/b.jpg')
+  })
+
+  it('編輯：前移／後移送出目前位置 -1／+1', async () => {
+    vi.mocked(getAdminProduct).mockResolvedValue(EXISTING)
+    vi.mocked(moveProductImage).mockResolvedValue(EXISTING)
+    const { wrapper } = await mountForm('/admin/products/7/edit', { id: '7' })
+
+    await imageButton(wrapper, 0, '往後移').trigger('click')
+    await settle()
+    await imageButton(wrapper, 1, '往前移').trigger('click')
+    await settle()
+
+    expect(vi.mocked(moveProductImage).mock.calls).toEqual([
+      [7, 11, 1],
+      [7, 12, 0],
+    ])
+  })
+
+  it('編輯：新增圖片立即上傳', async () => {
+    const blob = new Blob(['jpg'])
+    vi.mocked(compressImage).mockResolvedValue(blob)
+    vi.mocked(getAdminProduct).mockResolvedValue(EXISTING)
+    vi.mocked(addProductImage).mockResolvedValue({
+      ...EXISTING,
+      images: [...EXISTING.images, { id: 13, url: '/uploads/products/c.jpg' }],
+    })
+    const { wrapper } = await mountForm('/admin/products/7/edit', { id: '7' })
+
+    await pickFile(wrapper)
+
+    expect(addProductImage).toHaveBeenCalledWith(7, blob)
+    expect(wrapper.text()).toContain('3 / 8')
+  })
+
+  it('編輯：刪除圖片要先確認', async () => {
+    vi.mocked(getAdminProduct).mockResolvedValue(EXISTING)
+    vi.mocked(deleteProductImage).mockResolvedValue({ ...EXISTING, images: [EXISTING.images[1]] })
+    const { wrapper } = await mountForm('/admin/products/7/edit', { id: '7' })
+
+    await imageButton(wrapper, 0, '刪除').trigger('click')
+    expect(deleteProductImage).not.toHaveBeenCalled()
+    await confirmDialog()
+
+    expect(deleteProductImage).toHaveBeenCalledWith(7, 11)
+    expect(wrapper.text()).toContain('1 / 8')
+  })
+
+  it('編輯：圖片操作失敗顯示原因', async () => {
+    vi.mocked(getAdminProduct).mockResolvedValue(EXISTING)
+    vi.mocked(moveProductImage).mockRejectedValue(new ApiError({ status: 404, code: 'NOT_FOUND', message: '找不到圖片' }))
+    const { wrapper } = await mountForm('/admin/products/7/edit', { id: '7' })
+
+    await imageButton(wrapper, 1, '設為封面').trigger('click')
+    await settle()
+
+    expect(wrapper.text()).toContain('找不到圖片')
   })
 
   it('後端的欄位錯誤顯示在欄位下方', async () => {

@@ -1,7 +1,9 @@
 package com.mamashop.product.dto;
 
 import com.mamashop.product.entity.Product;
+import com.mamashop.product.entity.ProductImage;
 import java.math.BigDecimal;
+import java.util.List;
 
 /** 商品詳情：呼叫前 category 必須已載入（Repository 用 @EntityGraph 一起查出來）。 */
 public record ProductDetailResponse(
@@ -12,9 +14,21 @@ public record ProductDetailResponse(
         int stock,
         String imageUrl,
         Long categoryId,
-        String categoryName) {
+        String categoryName,
+        List<String> imageUrls) {
 
-    public static ProductDetailResponse from(Product product) {
+    /**
+     * Redis 裡可能還有加這個欄位之前快取的舊資料（TTL 10 分鐘），讀回來 imageUrls 是 null：
+     * 用封面補成一張，前端不用另外處理。
+     */
+    public ProductDetailResponse {
+        if (imageUrls == null) {
+            imageUrls = imageUrl == null ? List.of() : List.of(imageUrl);
+        }
+    }
+
+    /** images：依顯示順序，第 1 張和 imageUrl（封面）相同 */
+    public static ProductDetailResponse from(Product product, List<ProductImage> images) {
         return new ProductDetailResponse(
                 product.getId(),
                 product.getName(),
@@ -23,6 +37,7 @@ public record ProductDetailResponse(
                 product.getStock(),
                 ProductImages.toUrl(product.getImagePath()),
                 product.getCategory().getId(),
-                product.getCategory().getName());
+                product.getCategory().getName(),
+                images.stream().map(image -> ProductImages.toUrl(image.getImagePath())).toList());
     }
 }

@@ -28,6 +28,7 @@ public enum ErrorCode {
     // ===== 檔案上傳 =====
     INVALID_IMAGE(HttpStatus.BAD_REQUEST, "只接受 JPG、PNG、WebP 格式的圖片"),
     FILE_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "檔案超過大小上限（10MB）"),
+    TOO_MANY_PRODUCT_IMAGES(HttpStatus.CONFLICT, "每個商品最多 8 張圖片，請先刪除不要的圖片"),
 
     // ===== 分類 =====
     CATEGORY_NAME_EXISTS(HttpStatus.CONFLICT, "分類名稱已存在"),

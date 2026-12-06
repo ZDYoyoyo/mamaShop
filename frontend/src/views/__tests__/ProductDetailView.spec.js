@@ -84,4 +84,53 @@ describe('ProductDetailView', () => {
     expect(wrapper.findAll('button').find((b) => b.text() === '加入購物車')).toBeUndefined()
     expect(wrapper.find('button.buy').attributes('disabled')).toBeDefined()
   })
+
+  describe('多張圖片', () => {
+    const product = (imageUrls) => ({
+      id: 5,
+      name: '拼布包',
+      price: 500,
+      stock: 2,
+      imageUrl: imageUrls[0] ?? null,
+      imageUrls,
+      categoryId: 1,
+      categoryName: '手提包',
+      description: null,
+    })
+    const mainSrc = (wrapper) => wrapper.find('.main-image img').attributes('src')
+
+    it('先顯示封面，點縮圖換大圖，箭頭頭尾相接', async () => {
+      vi.mocked(getProduct).mockResolvedValue(product(['/uploads/a.jpg', '/uploads/b.jpg', '/uploads/c.jpg']))
+      const wrapper = await mountDetail(5)
+
+      expect(mainSrc(wrapper)).toBe('/uploads/a.jpg')
+      expect(wrapper.findAll('.thumb')).toHaveLength(3)
+      expect(wrapper.find('.counter').text()).toBe('1 / 3')
+
+      await wrapper.findAll('.thumb')[2].trigger('click')
+      expect(mainSrc(wrapper)).toBe('/uploads/c.jpg')
+      expect(wrapper.findAll('.thumb')[2].classes()).toContain('active')
+
+      await wrapper.find('.next').trigger('click')
+      expect(mainSrc(wrapper)).toBe('/uploads/a.jpg')
+      await wrapper.find('.prev').trigger('click')
+      expect(mainSrc(wrapper)).toBe('/uploads/c.jpg')
+    })
+
+    it('只有一張：不顯示縮圖與箭頭', async () => {
+      vi.mocked(getProduct).mockResolvedValue(product(['/uploads/a.jpg']))
+      const wrapper = await mountDetail(5)
+
+      expect(mainSrc(wrapper)).toBe('/uploads/a.jpg')
+      expect(wrapper.find('.thumbs').exists()).toBe(false)
+      expect(wrapper.find('.nav').exists()).toBe(false)
+    })
+
+    it('舊資料沒有 imageUrls：用 imageUrl 顯示', async () => {
+      vi.mocked(getProduct).mockResolvedValue({ ...product([]), imageUrl: '/uploads/old.jpg', imageUrls: undefined })
+      const wrapper = await mountDetail(5)
+
+      expect(mainSrc(wrapper)).toBe('/uploads/old.jpg')
+    })
+  })
 })

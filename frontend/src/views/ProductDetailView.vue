@@ -1,6 +1,9 @@
 <script setup>
 /**
  * 商品詳情：圖片、名稱、價格、庫存、描述、加入購物車。
+ *
+ * 圖片：後端 imageUrls 依店家排的順序（第 1 張是封面）。上面一張大圖、下面一排縮圖，
+ * 點縮圖或按左右箭頭切換。只有一張（或沒有圖片）時不顯示縮圖列。
  */
 import { SHOP } from '@/config/shop'
 import { computed, ref, watch } from 'vue'
@@ -21,6 +24,20 @@ const product = ref(null)
 const loading = ref(true)
 const notFound = ref(false)
 const errorMessage = ref('')
+
+/** 目前顯示第幾張 */
+const selected = ref(0)
+const images = computed(() => {
+  const urls = product.value?.imageUrls
+  if (urls?.length) return urls
+  return product.value?.imageUrl ? [product.value.imageUrl] : []
+})
+
+function showImage(index) {
+  // 頭尾相接：最後一張按「下一張」回到第一張
+  const count = images.value.length
+  selected.value = (index + count) % count
+}
 
 const stock = computed(() => (product.value ? stockLabel(product.value.stock) : null))
 
@@ -45,6 +62,7 @@ async function load() {
   notFound.value = false
   errorMessage.value = ''
   quantity.value = 1
+  selected.value = 0
   try {
     product.value = await getProduct(props.id)
     document.title = `${product.value.name} | ${SHOP.name}`
@@ -73,7 +91,30 @@ watch(() => props.id, load, { immediate: true })
   <LoadError v-else-if="errorMessage" :message="errorMessage" @retry="load" />
 
   <article v-else class="detail">
-    <ProductImage :src="product.imageUrl" :alt="product.name" class="image" />
+    <section class="gallery" aria-label="商品圖片">
+      <div class="main-image">
+        <ProductImage :src="images[selected]" :alt="`${product.name}（第 ${selected + 1} 張）`" />
+        <template v-if="images.length > 1">
+          <button type="button" class="nav prev" aria-label="上一張" @click="showImage(selected - 1)">‹</button>
+          <button type="button" class="nav next" aria-label="下一張" @click="showImage(selected + 1)">›</button>
+          <span class="counter">{{ selected + 1 }} / {{ images.length }}</span>
+        </template>
+      </div>
+      <div v-if="images.length > 1" class="thumbs">
+        <button
+          v-for="(url, index) in images"
+          :key="url"
+          type="button"
+          class="thumb"
+          :class="{ active: index === selected }"
+          :aria-label="`看第 ${index + 1} 張`"
+          :aria-current="index === selected"
+          @click="showImage(index)"
+        >
+          <img :src="url" alt="" loading="lazy" />
+        </button>
+      </div>
+    </section>
 
     <div class="info">
       <RouterLink :to="{ name: 'products', query: { categoryId: product.categoryId } }" class="category">
@@ -112,6 +153,78 @@ watch(() => props.id, load, { immediate: true })
     gap: 32px;
     align-items: start;
   }
+}
+
+.gallery {
+  min-width: 0; /* grid 子元素預設不會縮小，縮圖一多會撐破版面 */
+}
+
+.main-image {
+  position: relative;
+}
+
+.nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 40%);
+  color: #fff;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.prev {
+  left: 8px;
+}
+
+.next {
+  right: 8px;
+}
+
+.counter {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 50%);
+  color: #fff;
+  font-size: 0.8rem;
+}
+
+.thumbs {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  overflow-x: auto; /* 手機上縮圖放不下時左右滑 */
+}
+
+.thumb {
+  flex: 0 0 64px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.thumb.active {
+  border-color: var(--color-primary);
+  opacity: 1;
+}
+
+.thumb img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 4px;
 }
 
 .category {

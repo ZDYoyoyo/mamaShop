@@ -2,6 +2,7 @@ package com.mamashop.product.repository;
 
 import com.mamashop.product.entity.Product;
 import com.mamashop.product.entity.ProductStatus;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -11,6 +12,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -40,6 +42,15 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     /** 後台：不限狀態 */
     @EntityGraph(attributePaths = "category")
     Optional<Product> findWithCategoryById(Long id);
+
+    /**
+     * 後台管理圖片時鎖住商品這一列（SELECT ... FOR UPDATE），同一個商品的圖片操作排隊執行：
+     * 兩個分頁同時上傳時，不會都數到 7 張而一起變成 9 張；調整順序也不會互相蓋掉。
+     * 不 JOIN 分類：PostgreSQL 的 FOR UPDATE 會連 JOIN 進來的分類列一起鎖。
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Product p WHERE p.id = :id")
+    Optional<Product> findByIdForUpdate(@Param("id") Long id);
 
     boolean existsByCategoryId(Long categoryId);
 
