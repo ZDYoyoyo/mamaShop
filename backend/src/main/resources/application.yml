@@ -111,6 +111,14 @@ app:
     # 信裡「查看訂單」的連結
     site-url: ${SITE_URL:http://localhost:5173}
     mail-from: ${MAIL_FROM:mamaShop <no-reply@localhost>}
+  shop:
+    # 經營者資訊（隱私權政策、購物須知頁顯示）。repo 是公開的，個資不寫進程式，放在主機的 deploy/.env。
+    # 沒設定時網站會顯示「暫定版本」的提醒。⚠️ 本機的 .env 是 Spring 用 ISO-8859-1 讀的，不要寫中文（正式站經過 compose 沒有這個問題）
+    operator: ${SHOP_OPERATOR:}
+    contact-email: ${SHOP_CONTACT_EMAIL:}
+    phone: ${SHOP_PHONE:}
+    address: ${SHOP_ADDRESS:}
+    service-hours: ${SHOP_SERVICE_HOURS:}
   order:
     # 每位顧客最多同時有幾筆「待付款／待確認」的訂單，超過就不能再下單（0 = 不限制）。
     # 下單時就扣庫存，不限制的話一個帳號可以用貨到付款訂單把全部庫存佔住（資安稽核）。測試預設 0

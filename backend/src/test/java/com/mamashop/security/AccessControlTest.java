@@ -87,6 +87,7 @@ class AccessControlTest {
                 // 線上付款（P01）：通知是綠界伺服器呼叫的，沒有 JWT（靠檢查碼驗證）
                 e("POST", "/api/orders/{orderNo}/payment", Access.LOGGED_IN),
                 e("GET", "/api/payments/options", Access.PUBLIC),
+                e("GET", "/api/shop-info", Access.PUBLIC),
                 e("POST", "/api/payments/ecpay/notify", Access.PUBLIC),
                 // 超商電子地圖（P02）：選好門市後是綠界的地圖頁讓顧客瀏覽器 POST 回來，沒有 JWT
                 e("GET", "/api/logistics/options", Access.PUBLIC),
