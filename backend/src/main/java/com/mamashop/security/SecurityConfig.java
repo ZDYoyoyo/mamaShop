@@ -47,6 +47,8 @@ public class SecurityConfig {
                                 "/api/categories/**", "/api/products/**", "/api/shipping-methods/**").permitAll()
                         // 線上付款（P01）：結帳頁的付款設定；綠界伺服器的付款通知（沒有 JWT，靠檢查碼驗證）
                         .requestMatchers(HttpMethod.GET, "/api/payments/options").permitAll()
+                        // 商店資訊：隱私權政策、購物須知頁顯示的經營者與聯絡方式
+                        .requestMatchers(HttpMethod.GET, "/api/shop-info").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/payments/ecpay/notify").permitAll()
                         // 超商電子地圖（P02）：物流設定；地圖頁把選好的門市 POST 回來（顧客的瀏覽器送的，沒有 JWT）
                         .requestMatchers(HttpMethod.GET, "/api/logistics/options").permitAll()

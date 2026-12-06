@@ -3,11 +3,18 @@
  * 隱私權政策（D08 上線檢查的項目）。
  *
  * 內容是照「網站實際上蒐集、使用了哪些資料」寫的：之後功能有變（例如新增付款方式、換寄信服務、
- * 加上追蹤或廣告工具），這一頁要跟著改。商店的名稱與聯絡方式在 config/shop.js。
+ * 加上追蹤或廣告工具），這一頁要跟著改。店名與更新日期在 config/shop.js；經營者與聯絡方式在主機的 deploy/.env（經由 stores/shop.js 取得）。
  *
  * ⚠️ 這不是法律意見：正式上線前請對照個人資料保護法確認，必要時請教專業人士（PLAN 也有提醒）。
  */
+import { onMounted } from 'vue'
+import { storeToRefs } from 'pinia'
 import { SHOP } from '@/config/shop'
+import { useShopStore } from '@/stores/shop'
+
+const shopStore = useShopStore()
+const { info } = storeToRefs(shopStore)
+onMounted(() => shopStore.load())
 </script>
 
 <template>
@@ -16,7 +23,7 @@ import { SHOP } from '@/config/shop'
     <p class="muted">最後更新：{{ SHOP.privacyUpdatedAt }}</p>
 
     <el-alert
-      v-if="SHOP.placeholder"
+      v-if="!info.complete"
       type="warning"
       :closable="false"
       show-icon
@@ -25,7 +32,7 @@ import { SHOP } from '@/config/shop'
     />
 
     <p>
-      {{ SHOP.name }}（以下稱「本店」，由 {{ SHOP.operator }} 經營）重視您的隱私。
+      {{ SHOP.name }}（以下稱「本店」，由 {{ info.operator || '（負責人資料待補）' }} 經營）重視您的隱私。
       這份政策說明您使用本網站時，我們蒐集哪些資料、用來做什麼、會提供給誰，以及您有哪些權利。
     </p>
 
@@ -85,7 +92,7 @@ import { SHOP } from '@/config/shop'
       <li>請求刪除（依法令必須保存的交易紀錄除外）。</li>
     </ul>
     <p>
-      請來信 <a :href="`mailto:${SHOP.contactEmail}`">{{ SHOP.contactEmail }}</a>，我們會在確認身分後盡快處理。
+      請來信 <a v-if="info.contactEmail" :href="`mailto:${info.contactEmail}`">{{ info.contactEmail }}</a><span v-else>（聯絡信箱待補）</span>，我們會在確認身分後盡快處理。
       若您不提供訂購所需的資料，我們將無法為您處理訂單。
     </p>
 
@@ -94,8 +101,8 @@ import { SHOP } from '@/config/shop'
 
     <h2>九、聯絡我們</h2>
     <p>
-      對這份政策或您的個人資料有任何問題，請聯絡：{{ SHOP.operator }}，
-      <a :href="`mailto:${SHOP.contactEmail}`">{{ SHOP.contactEmail }}</a>
+      對這份政策或您的個人資料有任何問題，請聯絡：{{ info.operator || '（負責人資料待補）' }}，
+      <a v-if="info.contactEmail" :href="`mailto:${info.contactEmail}`">{{ info.contactEmail }}</a><span v-else>（聯絡信箱待補）</span>
     </p>
   </article>
 </template>

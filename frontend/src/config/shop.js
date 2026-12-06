@@ -1,20 +1,17 @@
 /**
- * 商店的基本資料：網站標題、前台與後台的店名、隱私權政策頁（views/PrivacyView.vue）都從這裡讀。
+ * 商店的基本資料：網站標題、前台與後台的店名、隱私權政策與購物須知頁的更新日期。
  *
  * 改店名：改這裡的 name，以及 index.html 的 <title>（網頁剛載入、程式還沒執行前顯示的）和
- * 後端的 common/ShopInfo.java（通知信、綠界）。專案與程式內部的名稱（mamaShop）顧客看不到，不用改。
+ * 後端的 common/ShopInfo.java（通知信、綠界、/api/shop-info）。專案與程式內部的名稱（mamaShop）顧客看不到，不用改。
  *
- * ⚠️ 目前是「暫定值」。正式上線前（D08）請改成真實的資料，改完把 placeholder 改成 false：
- * placeholder 是 true 的時候，隱私權政策頁最上面會顯示「暫定版本」的提醒，避免忘記改就上線。
+ * 負責人、電話、Email、地址等經營者資訊「不寫在這裡」：repo 是公開的，寫進程式會永久留在 GitHub。
+ * 那些資料放在主機的 deploy/.env（SHOP_OPERATOR 等），頁面透過 /api/shop-info 取得（stores/shop.js）。
  */
 export const SHOP = {
-  placeholder: true,
   /** 商店名稱（網站上顯示的） */
   name: '達玲手作',
-  /** 負責人或商號名稱：蒐集個資的是誰 */
-  operator: '達玲手作（負責人資料待補）',
-  /** 顧客詢問、要求查詢或刪除個資時的聯絡方式 */
-  contactEmail: 'service@example.com',
-  /** 這份政策最後修改的日期 */
-  privacyUpdatedAt: '2026-11-16',
+  /** 隱私權政策最後修改的日期 */
+  privacyUpdatedAt: '2026-12-06',
+  /** 購物須知最後修改的日期 */
+  termsUpdatedAt: '2026-12-06',
 }

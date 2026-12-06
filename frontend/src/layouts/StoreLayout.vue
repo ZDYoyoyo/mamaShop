@@ -59,8 +59,9 @@ function logout() {
     <RouterView />
   </main>
 
-  <!-- 頁尾：每一頁都看得到隱私權政策的連結 -->
+  <!-- 頁尾：每一頁都看得到購物須知與隱私權政策的連結 -->
   <footer class="site-footer">
+    <RouterLink :to="{ name: 'terms' }">購物須知與退換貨</RouterLink>
     <RouterLink :to="{ name: 'privacy' }">隱私權政策</RouterLink>
   </footer>
 </template>

@@ -26,11 +26,19 @@ const METHODS = [
   { code: 'CVS_PICKUP', name: '超商取貨', fee: 60 },
 ]
 
-async function mountCheckout(path = '/checkout') {
+/**
+ * 預設會勾選「已閱讀並同意購物須知」：大部分測試測的是其他行為。
+ * 測「沒勾選不能送出」時傳 { agree: false }
+ */
+async function mountCheckout(path = '/checkout', { agree = true } = {}) {
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(path)
   const wrapper = mount(CheckoutView, { global: { plugins: [router] }, attachTo: document.body })
   await settle()
+  const checkbox = wrapper.find('.agree-terms input[type="checkbox"]')
+  if (agree && checkbox.exists()) {
+    await checkbox.setValue(true)
+  }
   return { wrapper, router }
 }
 
@@ -104,6 +112,19 @@ describe('CheckoutView', () => {
       paymentMethod: 'COD',
     }, 'token-1') // 進入結帳頁時取得的一次性識別碼（R02）
     expect(cart.items).toEqual([])
+  })
+
+  it('沒勾選同意購物須知（含客製化商品不適用猶豫期）時不送出', async () => {
+    useCartStore().addItem(tote, 1)
+    const { wrapper } = await mountCheckout('/checkout', { agree: false })
+
+    expect(wrapper.find('.agree-terms').text()).toContain('客製化商品不適用七天猶豫期')
+    await input(wrapper, '收件地址').setValue('台北市中正區')
+    await wrapper.find('form').trigger('submit')
+    await settle()
+
+    expect(createOrder).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('請先閱讀並同意購物須知'))
   })
 
   it('宅配沒填地址時不送出', async () => {

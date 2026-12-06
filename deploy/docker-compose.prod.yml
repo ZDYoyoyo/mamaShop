@@ -113,6 +113,12 @@ services:
       MAIL_FROM: ${MAIL_FROM:-}
       # 宅配送達後多久自動完成（M02），預設 7d
       ORDER_AUTO_COMPLETE_AFTER: ${ORDER_AUTO_COMPLETE_AFTER:-7d}
+      # 商店經營者資訊（隱私權政策、購物須知頁顯示），可以寫中文
+      SHOP_OPERATOR: ${SHOP_OPERATOR:-}
+      SHOP_CONTACT_EMAIL: ${SHOP_CONTACT_EMAIL:-}
+      SHOP_PHONE: ${SHOP_PHONE:-}
+      SHOP_ADDRESS: ${SHOP_ADDRESS:-}
+      SHOP_SERVICE_HOURS: ${SHOP_SERVICE_HOURS:-}
       # 每位顧客最多幾筆待付款／待確認的訂單，預設 3
       ORDER_MAX_OPEN: ${ORDER_MAX_OPEN:-3}
       # 線上付款（P01）。ECPAY_ENABLED 沒設定 = 只有貨到付款

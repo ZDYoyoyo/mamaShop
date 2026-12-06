@@ -11,6 +11,8 @@
  * - 超商取貨（P02）：後端有開電子地圖（/logistics/options）就用地圖選門市，否則手動填店號。
  *   按「選擇門市」→ 表單暫存到 sessionStorage → 整頁跳到綠界地圖 → 選好後回到 /checkout?cvsBrand=...&cvsStoreCode=...
  *   → 拿回暫存、填入門市、把網址參數清掉
+ * - 送出前要勾選「已閱讀並同意購物須知」：客製化商品不適用 7 天猶豫期，依法要在下單前明確告知。
+ *   勾選狀態不暫存（checkoutDraft 只存字串欄位），從電子地圖回來要重新勾；不送到後端（只是前端的確認步驟）
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -52,6 +54,8 @@ const form = reactive({
   cvsStoreAddress: '',
   note: '',
   paymentMethod: 'COD',
+  /** 已閱讀並同意購物須知（含客製化商品不適用猶豫期） */
+  agreeTerms: false,
 })
 
 /** 線上付款設定（P01）：{ onlinePaymentEnabled, paymentTimeoutMinutes } */
@@ -96,6 +100,10 @@ const rules = computed(() => ({
     trigger: 'blur',
   }],
   cvsStoreName: [{ required: true, whitespace: true, message: '請填寫門市名稱', trigger: 'blur' }],
+  agreeTerms: [{
+    validator: (_rule, value, callback) => (value ? callback() : callback(new Error('請先閱讀並同意購物須知'))),
+    trigger: 'change',
+  }],
 }))
 
 async function load() {
@@ -397,6 +405,13 @@ async function refreshCheckoutToken() {
         <div class="row total"><span>總計</span><strong>{{ formatPrice(estimatedTotal) }}</strong></div>
         <p class="hint">實際金額以訂單成立時為準</p>
 
+        <el-form-item prop="agreeTerms" class="agree-terms">
+          <el-checkbox v-model="form.agreeTerms">
+            我已閱讀並同意<RouterLink :to="{ name: 'terms' }" target="_blank" @click.stop>購物須知與退換貨政策</RouterLink>，
+            了解<strong>客製化商品不適用七天猶豫期</strong>
+          </el-checkbox>
+        </el-form-item>
+
         <el-alert v-if="submitError" :title="submitError" type="error" :closable="false" show-icon class="submit-error" />
         <el-button type="primary" size="large" native-type="submit" :loading="submitting" :disabled="submitting" class="submit">
           {{ submitting ? '送出中…' : isOnline ? '確認下單並前往付款' : '確認下單' }}
@@ -407,6 +422,18 @@ async function refreshCheckoutToken() {
 </template>
 
 <style scoped>
+/* 勾選文字較長，手機上要能換行（Element Plus 的 checkbox 預設不換行） */
+.agree-terms :deep(.el-checkbox) {
+  height: auto;
+  white-space: normal;
+  align-items: flex-start;
+  line-height: 1.6;
+}
+
+.agree-terms :deep(.el-checkbox__input) {
+  margin-top: 4px;
+}
+
 h1 {
   font-size: 1.4rem;
 }

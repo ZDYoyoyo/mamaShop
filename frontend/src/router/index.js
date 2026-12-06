@@ -72,6 +72,11 @@ export const routes = [
     component: () => import('@/views/PrivacyView.vue'),
   },
   {
+    path: '/terms',
+    name: 'terms',
+    component: () => import('@/views/TermsView.vue'),
+  },
+  {
     path: '/login',
     name: 'login',
     component: () => import('@/views/LoginView.vue'),
