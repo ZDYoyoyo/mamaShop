@@ -1790,3 +1790,8 @@ P 系列做完後整個專案檢查一次：PLAN 的完成狀況、後來的任�
 - ✅ `EcpayCheckMacValueTest` 新增測試：修正前「塞了假 RtnCode 的通知」驗證通過（測試失敗），修正後不通過
 - ℹ️ 真的被利用的前提是攻擊者先拿到一則真的物流通知（例如 Nginx 或 log 有記錄通知的內容）。正式主機上確認沒有記錄 `/api/logistics/ecpay/notify` 的 request body
 - 🔲 稽核的其他強化建議這次沒做：檢查碼組字串時 `&`、`=` 沒有跳脫；啟動時擋「正式收銀台網址＋公開測試金鑰」的組合；log 不要記綠界回傳的原始內容（可能含收件人個資）
+
+### 稽核報告存檔
+
+- ✅ 報告放在 `docs/security-audit/2026-12-06/`（`REPORT.md` 總結、`FINDINGS-DETAIL.md` 已確認問題的重現細節、`NEEDS-VALIDATION.md` 待確認線索）。`REPORT.md` 最上面有後續處理狀態
+- ✅ 部署後在正式站確認：主機沒有公開 IPv6、網域沒有 AAAA 紀錄、Nginx 存取紀錄的來源都是公開 IP；Redis `evicted_keys:0`、用量約 1.24MB／64MB；B1～B4（未處理訂單上限、假 X-Forwarded-For、改商品不影響庫存、綠界測試付款與物流單）都測過
