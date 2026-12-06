@@ -1748,3 +1748,45 @@ P 系列做完後整個專案檢查一次：PLAN 的完成狀況、後來的任�
 - 🔲 之後如果要讓展示站也有圖片：把圖片存到雲端儲存空間（要改 `ImageStorageService`，是一個新功能）
 - 🔲 之後新增「一定需要 Redis 或 RabbitMQ 才能運作」的功能時，要記得展示站沒有這兩個
 
+
+## 資安稽核修正（Cloudflare security-audit skill，2026-12-06，稽核對象 commit f11c053）
+
+稽核只看原始碼＋本機沙箱，沒有對正式站或綠界發任何請求。報告沒有進版控（放在當次雲端 session 的暫存區）。依建議順序修了下面四項，其他「強化建議」這次都沒做。
+
+### 1. 後台改商品會蓋掉顧客扣的庫存（稽核等級 Low，已重現）
+
+- ✅ `Product` 加 `@DynamicUpdate`：UPDATE 只寫有變動的欄位。Hibernate 預設會寫回所有欄位，後台改名稱／狀態／圖片時把「載入當下的舊 stock」一起寫回，期間顧客下單扣掉的數量就不見了（可能超賣）
+- ✅ 新增 `AdminProductStockOverwriteTest`：把 `ProductCacheEvictor` 換成 mock，在「載入商品之後、寫回之前」用另一個交易扣 3 件並 commit。修正前兩個測試都是 10（失敗），修正後是 7
+- ℹ️ **沒有**把 `stock` 標成 `@Column(updatable = false)`：很多測試用 `setStock()` + `save()` 準備資料，改了會讓那些測試靜靜地失效
+- 🔲 沒加 `@Version`（樂觀鎖）：兩位管理員同時改同一個商品，後存的會蓋掉先存的「同一欄位」（例如狀態）。家庭小店管理員少，先不做；要做的話需要 Flyway migration 加 `version` 欄位
+
+### 2. 一個帳號可以用貨到付款訂單佔住全部庫存（稽核等級 Medium，已重現）
+
+- ✅ 下單時檢查這位顧客「待付款＋待確認」的訂單數，達上限就回 `TOO_MANY_OPEN_ORDERS`（409，訊息「您還有未處理的訂單…」），庫存不會扣
+  - 上限是設定 `app.order.max-open-orders`（環境變數 `ORDER_MAX_OPEN`），預設 3；`docker-compose.prod.yml` 已加上這個變數。0 = 不限制
+  - 前端不用改：結帳頁遇到沒特別處理的錯誤會直接顯示後端的訊息
+- ✅ **先鎖會員再數**（`UserRepository.findByIdForUpdate`，`SELECT ... FOR UPDATE`）：只「先數再建立」的話，同一個人同時送出好幾筆，每一筆都數到舊的數量而全部通過。實測拿掉鎖時 10 筆同時送出會成功 6 筆，加上鎖剛好 3 筆
+  - 鎖的順序固定是「會員 → 商品」，不會和其他下單形成死結；不同會員鎖不同列，互不影響
+- ✅ 測試設定預設 `max-open-orders=0`：`OrderConcurrencyTest` 等測試用同一個帳號同時下幾十筆，開著上限會讓它們失去意義。新的 `OpenOrderLimitIntegrationTest` 自己設成 3（第 4 筆被擋、取消一筆後可再下、不影響別的顧客、10 筆同時只成功 3 筆）
+- ⚠️ **展示站**：公開的展示帳號 `test001@example.com` 大家共用，累積 3 筆待確認訂單後其他人就不能用它下單（訪客可以自己取消訂單）。需要的話在 Render 設 `ORDER_MAX_OPEN` 調高或設 0
+- 🔲 沒做「貨到付款訂單太久沒確認自動取消」：上限已經擋住大量佔庫存，自動取消可能誤取消家人還沒來得及看的正常訂單
+- 🔲 註冊仍然不需要驗證 email：攻擊者可以換帳號再佔 3 筆。真的遇到再考慮 email 驗證或註冊限流（之前已記錄為刻意未做）
+
+### 3. 登入失敗次數限制可以用假的 X-Forwarded-For 繞過（稽核列為待確認，原始碼面已修）
+
+- ✅ `deploy/nginx/site.conf`：`X-Forwarded-For` 改成 `$remote_addr`（覆寫），不再用 `$proxy_add_x_forwarded_for`（保留使用者送來的值再接在後面）
+  - 原因：後端 `SERVER_FORWARD_HEADERS_STRATEGY=native` 用 Spring Boot 預設的信任範圍，**所有私有網段（含 Docker 的 172.16/12）都被當成代理**。Nginx 看到的來源如果是 Docker 內部位址，後端就會往左拿使用者自己填的值當成真實 IP，換一個假 IP 就換一組登入失敗計數
+- ✅ 本機驗證（Docker 跑 `nginx:1.27-alpine` 載入這份設定，後端換成一個只印出 header 的小程式，送 `X-Forwarded-For: 198.51.100.77`）：
+  - 修改前後端收到 `198.51.100.77, 172.19.0.1`：而且 Nginx 看到的來源剛好就是 Docker gateway（`172.19.0.1`），正是會被繞過的情況
+  - 修改後只收到 `172.19.0.1`，假 IP 被丟掉；`nginx -t` 通過
+- ℹ️ 後端不用改：只有一個值時，就算它是私有位址也只會被當成來源 IP，不會再往左找
+- ⚠️ **還沒解決的另一半（部署設定，要在主機上確認）**：如果 IPv6 的連線是 docker-proxy 轉進來的，Nginx 看到的所有這類使用者都是同一個 Docker gateway 位址，會**共用**「同一個 IP 30 次」的計數（一個人猜錯太多次，所有 IPv6 使用者一起被鎖 15 分鐘）。檢查方式：主機上 `ss -tlnp | grep -E ':(80|443)'` 看有沒有 `docker-proxy` 聽 `[::]`，或 `docker compose logs web` 看外部請求的來源是不是 172.x。真的是的話，要讓 Nginx 直接聽 IPv6（`listen [::]:80;`）或開 Docker 的 IPv6／關 userland-proxy，這次沒做
+
+### 4. 綠界通知：檢查碼驗的值和程式讀的值可能不同（稽核列為待確認，原始碼面已修）
+
+- ✅ `EcpayCheckMacValue.verify`：參數名稱只差大小寫（例如 `RtnCode` 和 `rtncode`）就直接不通過。金流、物流通知都走這裡
+  - 原因：算檢查碼時參數名稱不分大小寫（`TreeMap(CASE_INSENSITIVE_ORDER)`），同名的只會留下最後一個值；程式讀參數卻用精確的名稱（`params.get("RtnCode")`）。拿到一則綠界真的簽過的通知，在前面多塞一個只差大小寫的參數，檢查碼驗的是原本的值（通過），程式讀到的卻是塞進去的值
+  - 綠界本身不會送出名稱重複的參數，正常的通知不受影響（既有的金流、物流整合測試都通過）
+- ✅ `EcpayCheckMacValueTest` 新增測試：修正前「塞了假 RtnCode 的通知」驗證通過（測試失敗），修正後不通過
+- ℹ️ 真的被利用的前提是攻擊者先拿到一則真的物流通知（例如 Nginx 或 log 有記錄通知的內容）。正式主機上確認沒有記錄 `/api/logistics/ecpay/notify` 的 request body
+- 🔲 稽核的其他強化建議這次沒做：檢查碼組字串時 `&`、`=` 沒有跳脫；啟動時擋「正式收銀台網址＋公開測試金鑰」的組合；log 不要記綠界回傳的原始內容（可能含收件人個資）

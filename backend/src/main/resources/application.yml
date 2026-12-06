@@ -111,6 +111,10 @@ app:
     # 信裡「查看訂單」的連結
     site-url: ${SITE_URL:http://localhost:5173}
     mail-from: ${MAIL_FROM:mamaShop <no-reply@localhost>}
+  order:
+    # 每位顧客最多同時有幾筆「待付款／待確認」的訂單，超過就不能再下單（0 = 不限制）。
+    # 下單時就扣庫存，不限制的話一個帳號可以用貨到付款訂單把全部庫存佔住（資安稽核）。測試預設 0
+    max-open-orders: ${ORDER_MAX_OPEN:3}
   order-timeout:
     # 逾時自動處理（M02，RabbitMQ 的 TTL＋死信佇列）。測試預設關閉
     enabled: ${ORDER_TIMEOUT_ENABLED:true}

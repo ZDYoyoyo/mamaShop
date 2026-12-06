@@ -3,6 +3,7 @@ package com.mamashop.common.ecpay;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -51,6 +52,38 @@ public class EcpayCheckMacValueTest {
         assertThat(EcpayCheckMacValue.verify(params, "wrong-key", HASH_IV)).isFalse();
         params.remove("CheckMacValue");
         assertThat(EcpayCheckMacValue.verify(params, HASH_KEY, HASH_IV)).isFalse();
+    }
+
+    /**
+     * 參數名稱只差大小寫（RtnCode 和 rtncode）一律不通過（資安稽核）。
+     *
+     * <p>算檢查碼時參數名稱不分大小寫，同名的只會留下一個值；但程式讀參數用的是精確的名稱。
+     * 拿到一則綠界真的簽過的通知（rtncode=300），在前面多塞一個 RtnCode=2067：
+     * 檢查碼算的是 300（通過），程式讀到的卻是 2067，等於用真的簽章帶進假的值。
+     * 綠界本身不會送出名稱重複的參數，所以直接拒絕不影響正常通知。
+     */
+    @Test
+    void verify_rejectsParameterNamesDifferingOnlyInCase() {
+        Map<String, String> signed = new LinkedHashMap<>();
+        signed.put("MerchantID", "2000933");
+        signed.put("AllPayLogisticsID", "3799461");
+        signed.put("rtncode", "300");
+        String mac = EcpayCheckMacValue.compute(signed, HASH_KEY, HASH_IV, EcpayCheckMacValue.Algorithm.MD5);
+
+        // 照請求的順序：假的 RtnCode 在前，真的 rtncode 在後（算檢查碼時後面的值蓋掉前面的）
+        Map<String, String> forged = new LinkedHashMap<>();
+        forged.put("MerchantID", "2000933");
+        forged.put("AllPayLogisticsID", "3799461");
+        forged.put("RtnCode", "2067");
+        forged.put("rtncode", "300");
+        forged.put("CheckMacValue", mac);
+
+        assertThat(EcpayCheckMacValue.verify(forged, HASH_KEY, HASH_IV, EcpayCheckMacValue.Algorithm.MD5)).isFalse();
+
+        // 檢查碼欄位本身大小寫重複也不通過
+        signed.put("CheckMacValue", mac);
+        signed.put("checkmacvalue", "whatever");
+        assertThat(EcpayCheckMacValue.verify(signed, HASH_KEY, HASH_IV, EcpayCheckMacValue.Algorithm.MD5)).isFalse();
     }
 
     /**

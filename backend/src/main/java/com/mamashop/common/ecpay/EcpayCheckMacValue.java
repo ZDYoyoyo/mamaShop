@@ -4,9 +4,11 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -60,7 +62,13 @@ public final class EcpayCheckMacValue {
     }
 
     /**
-     * 檢查綠界送來的檢查碼。用 MessageDigest.isEqual（比較時間固定）而不是 equals：
+     * 檢查綠界送來的檢查碼。
+     *
+     * <p>參數名稱只差大小寫（例如 RtnCode 和 rtncode）一律不通過：算檢查碼時名稱不分大小寫、同名的只留一個值，
+     * 程式讀參數卻用精確的名稱。不擋的話，拿到一則真的通知後多塞一個只差大小寫的參數，
+     * 檢查碼驗的是原本的值，程式讀到的卻是塞進去的值。綠界本身不會送出這種參數。
+     *
+     * <p>用 MessageDigest.isEqual（比較時間固定）而不是 equals：
      * equals 遇到第一個不同的字元就返回，理論上可以從回應時間一個字一個字猜出正確的值（timing attack）
      */
     public static boolean verify(Map<String, String> params, String hashKey, String hashIv) {
@@ -69,12 +77,22 @@ public final class EcpayCheckMacValue {
 
     public static boolean verify(Map<String, String> params, String hashKey, String hashIv, Algorithm algorithm) {
         String received = params.get(FIELD);
-        if (received == null) {
+        if (received == null || hasNamesDifferingOnlyInCase(params)) {
             return false;
         }
         String expected = compute(params, hashKey, hashIv, algorithm);
         return MessageDigest.isEqual(expected.getBytes(StandardCharsets.US_ASCII),
                 received.toUpperCase(Locale.ROOT).getBytes(StandardCharsets.US_ASCII));
+    }
+
+    private static boolean hasNamesDifferingOnlyInCase(Map<String, String> params) {
+        Set<String> seen = new HashSet<>();
+        for (String name : params.keySet()) {
+            if (!seen.add(name.toLowerCase(Locale.ROOT))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

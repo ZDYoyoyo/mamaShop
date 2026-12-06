@@ -49,6 +49,7 @@ public enum ErrorCode {
     // 防重複下單（R02）
     ORDER_TOKEN_REQUIRED(HttpStatus.BAD_REQUEST, "缺少結帳識別碼，請重新整理結帳頁"),
     ORDER_TOKEN_INVALID(HttpStatus.CONFLICT, "結帳頁已過期，請再按一次「確認下單」"),
+    TOO_MANY_OPEN_ORDERS(HttpStatus.CONFLICT, "您還有未處理的訂單，請等賣家確認或取消後再下單"),
     ORDER_IN_PROGRESS(HttpStatus.CONFLICT, "訂單正在處理中，請稍候到「我的訂單」確認，不要重複送出"),
 
     // 線上付款（P01）
