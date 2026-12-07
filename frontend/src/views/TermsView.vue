@@ -20,6 +20,7 @@ import { getPaymentOptions } from '@/api/payments'
 import { SHOP } from '@/config/shop'
 import { useShopStore } from '@/stores/shop'
 import { formatPrice } from '@/utils/format'
+import LineContactButton from '@/components/LineContactButton.vue'
 
 const shopStore = useShopStore()
 const { info } = storeToRefs(shopStore)
@@ -138,6 +139,7 @@ onMounted(async () => {
       <a v-if="info.contactEmail" :href="`mailto:${info.contactEmail}`">{{ info.contactEmail }}</a><span v-else>（聯絡信箱待補）</span>。
       個人資料的處理請見<RouterLink :to="{ name: 'privacy' }">隱私權政策</RouterLink>。
     </p>
+    <LineContactButton />
   </article>
 </template>
 

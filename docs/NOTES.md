@@ -1911,3 +1911,21 @@ P 系列做完後整個專案檢查一次：PLAN 的完成狀況、後來的任�
   2. 確認宅配業者能代收貨款
   3. 最後才把 `testNotice` 改成 `null` 並部署
 - 原因：綠界測試商店的付款頁可以用測試卡「付款成功」，訂單會變成已付款但沒有真的收到錢
+
+## LINE 聯絡按鈕（PLAN 以外，2026-12-07）
+
+店家考慮過「即時聊天室」：決定不做，改放 LINE 官方帳號按鈕。家人不會一直盯著網站，即時聊天沒人回反而更糟；LINE 訊息直接推播到手機，台灣顧客也最習慣。
+
+- 「拒收紀錄＋停用貨到付款」也討論過，**決定不做**：店家指出換一組 Email＋電話就能繞過，效果有限。目前靠「貨到付款要後台確認才出貨」＋「每人最多 3 筆未處理訂單」，新顧客可以先電話或 LINE 確認
+- 後端：`ShopProperties` 加 `lineUrl`（環境變數 `SHOP_LINE_URL`），`/api/shop-info` 回傳 `lineUrl`
+  - **只接受 `https://lin.ee/`、`https://line.me/`、`https://page.line.me/`**，其他網址啟動失敗：這個連結會做成按鈕給顧客點，打錯或被改成釣魚網址時要馬上發現
+- 前端：`components/LineContactButton.vue`（沒設定就整個不顯示），放在
+  - 前台頁尾（每一頁）
+  - 商品頁描述下方：「對商品有疑問、想客製化？用 LINE 問我們」（客製化商品顧客通常想先問）
+  - 購物須知「聯絡我們」
+  - `target="_blank" rel="noopener noreferrer"`：手機上會直接開 LINE App，新頁面拿不到本站的 window
+- `StoreLayout` 掛載時呼叫 `useShopStore().load()`（store 會快取，整個網站只查一次）
+
+### 部署時要做
+- 申請 LINE 官方帳號（免費方案即可）→ LINE Official Account Manager →「加入好友指南」複製網址（`https://lin.ee/…`）
+- 主機 `deploy/.env` 加 `SHOP_LINE_URL=https://lin.ee/…`，再跑 `update.sh`；沒填的話網站不會出現按鈕

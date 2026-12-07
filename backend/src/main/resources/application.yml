@@ -119,6 +119,8 @@ app:
     phone: ${SHOP_PHONE:}
     address: ${SHOP_ADDRESS:}
     service-hours: ${SHOP_SERVICE_HOURS:}
+    # LINE 官方帳號的加好友連結（LINE Official Account Manager →「加入好友指南」的網址，例如 https://lin.ee/xxxxxxx）
+    line-url: ${SHOP_LINE_URL:}
   order:
     # 每位顧客最多同時有幾筆「待付款／待確認」的訂單，超過就不能再下單（0 = 不限制）。
     # 下單時就扣庫存，不限制的話一個帳號可以用貨到付款訂單把全部庫存佔住（資安稽核）。測試預設 0

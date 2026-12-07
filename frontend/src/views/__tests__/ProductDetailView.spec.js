@@ -8,6 +8,7 @@ vi.mock('@/api/catalog', () => ({ getProduct: vi.fn() }))
 import { getProduct } from '@/api/catalog'
 import { ApiError } from '@/api/http'
 import { useCartStore } from '@/stores/cart'
+import { useShopStore } from '@/stores/shop'
 import ProductDetailView from '@/views/ProductDetailView.vue'
 import { routes } from '@/router'
 
@@ -83,6 +84,18 @@ describe('ProductDetailView', () => {
 
     expect(wrapper.findAll('button').find((b) => b.text() === '加入購物車')).toBeUndefined()
     expect(wrapper.find('button.buy').attributes('disabled')).toBeDefined()
+  })
+
+  it('有設定 LINE：描述下方顯示「用 LINE 問我們」', async () => {
+    useShopStore().info.lineUrl = 'https://lin.ee/AbCdEfG'
+    vi.mocked(getProduct).mockResolvedValue({
+      id: 3, name: '帆布托特包', price: 890, stock: 3, imageUrl: null, categoryId: 1, categoryName: '手提包', description: null,
+    })
+
+    const wrapper = await mountDetail(3)
+
+    expect(wrapper.find('.ask-line').attributes('href')).toBe('https://lin.ee/AbCdEfG')
+    expect(wrapper.find('.ask-line').text()).toContain('用 LINE 問我們')
   })
 
   describe('多張圖片', () => {

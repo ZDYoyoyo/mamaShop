@@ -119,6 +119,7 @@ services:
       SHOP_PHONE: ${SHOP_PHONE:-}
       SHOP_ADDRESS: ${SHOP_ADDRESS:-}
       SHOP_SERVICE_HOURS: ${SHOP_SERVICE_HOURS:-}
+      SHOP_LINE_URL: ${SHOP_LINE_URL:-}
       # 每位顧客最多幾筆待付款／待確認的訂單，預設 3
       ORDER_MAX_OPEN: ${ORDER_MAX_OPEN:-3}
       # 線上付款（P01）。ECPAY_ENABLED 沒設定 = 只有貨到付款
