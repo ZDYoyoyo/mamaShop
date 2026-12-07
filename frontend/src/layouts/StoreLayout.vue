@@ -25,6 +25,9 @@ function logout() {
 </script>
 
 <template>
+  <!-- 網站測試中的提示（config/shop.js 的 testNotice，正式營業時改成 null） -->
+  <div v-if="SHOP.testNotice" class="test-notice" role="status">{{ SHOP.testNotice }}</div>
+
   <header class="site-header">
     <RouterLink to="/" class="brand">{{ SHOP.name }}</RouterLink>
     <nav class="nav">
@@ -67,6 +70,16 @@ function logout() {
 </template>
 
 <style scoped>
+.test-notice {
+  padding: 8px 16px;
+  background: var(--el-color-warning-light-9);
+  border-bottom: 1px solid var(--el-color-warning-light-5);
+  color: var(--el-color-warning-dark-2);
+  font-size: 0.85rem;
+  text-align: center;
+  line-height: 1.5;
+}
+
 .site-footer {
   margin-top: 32px;
   padding: 16px;
