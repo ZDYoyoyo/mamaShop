@@ -2,6 +2,7 @@ package com.mamashop.logistics.service;
 
 import com.mamashop.common.exception.BusinessException;
 import com.mamashop.common.exception.ErrorCode;
+import com.mamashop.common.logging.LogValues;
 import com.mamashop.logistics.config.EcpayLogisticsProperties;
 import com.mamashop.logistics.dto.CvsMapFormResponse;
 import com.mamashop.logistics.dto.LogisticsOptionsResponse;
@@ -85,7 +86,9 @@ public class CvsMapService {
         String address = clean(params.get("CVSAddress"));
         if (!properties.enabled() || brand == null || storeId == null || !STORE_ID.matcher(storeId).matches()
                 || storeName == null || storeName.isEmpty() || storeName.length() > MAX_STORE_NAME) {
-            log.warn("電子地圖回傳的門市資料格式不正確：{}", params);
+            // 不要把整包參數寫進 log（內容沒有簽章、可能被竄改，也可能夾帶其他資料）：只記判斷用的欄位
+            log.warn("電子地圖回傳的門市資料格式不正確（LogisticsSubType={}，CVSStoreID={}）",
+                    LogValues.safe(params.get("LogisticsSubType")), LogValues.safe(params.get("CVSStoreID")));
             return UriComponentsBuilder.fromUriString(checkoutUrl).queryParam("cvsMapError", "1").build().toUri();
         }
         return UriComponentsBuilder.fromUriString(checkoutUrl)

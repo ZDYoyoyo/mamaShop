@@ -5,6 +5,7 @@ import com.mamashop.common.ecpay.EcpayCheckMacValue;
 import com.mamashop.common.exception.BusinessException;
 import com.mamashop.common.exception.ErrorCode;
 import com.mamashop.common.exception.NotFoundException;
+import com.mamashop.common.logging.LogValues;
 import com.mamashop.order.entity.Order;
 import com.mamashop.order.entity.OrderItem;
 import com.mamashop.order.entity.OrderStatus;
@@ -165,17 +166,18 @@ public class PaymentService {
         }
         if (!EcpayCheckMacValue.verify(params, ecpay.hashKey(), ecpay.hashIv())) {
             // 可能是有人偽造通知；不透露原因細節
-            log.warn("綠界通知的檢查碼錯誤，忽略（MerchantTradeNo={}）", params.get("MerchantTradeNo"));
+            // 檢查碼沒過＝內容不可信：寫進 log 前先去掉換行等控制字元（LogValues）
+            log.warn("綠界通知的檢查碼錯誤，忽略（MerchantTradeNo={}）", LogValues.safe(params.get("MerchantTradeNo")));
             return "0|CheckMacValue Error";
         }
         if (!ecpay.merchantId().equals(params.get("MerchantID"))) {
-            log.warn("綠界通知的商店代號不符：{}", params.get("MerchantID"));
+            log.warn("綠界通知的商店代號不符：{}", LogValues.safe(params.get("MerchantID")));
             return "0|MerchantID Error";
         }
         String merchantTradeNo = params.get("MerchantTradeNo");
         String orderNo = paymentRepository.findOrderNoByMerchantTradeNo(merchantTradeNo).orElse(null);
         if (orderNo == null) {
-            log.warn("綠界通知了不存在的交易 {}", merchantTradeNo);
+            log.warn("綠界通知了不存在的交易 {}", LogValues.safe(merchantTradeNo));
             return "0|Unknown MerchantTradeNo";
         }
         // 先鎖訂單（第一次載入就加鎖），之後才讀付款紀錄
@@ -193,7 +195,8 @@ public class PaymentService {
         }
         // 金額要和建立交易時一樣（檢查碼已經保證沒被竄改，這裡防我們自己的 bug）
         if (!toWholeDollars(payment.getAmount()).equals(params.get("TradeAmt"))) {
-            log.error("綠界通知金額不符：{} 應為 {}，實際 {}", merchantTradeNo, payment.getAmount(), params.get("TradeAmt"));
+            log.error("綠界通知金額不符：{} 應為 {}，實際 {}", merchantTradeNo, payment.getAmount(),
+                    LogValues.safe(params.get("TradeAmt")));
             return "0|TradeAmt Error";
         }
 
@@ -202,7 +205,7 @@ public class PaymentService {
         if (resultCode == null || resultCode != 1) {
             payment.recordResult(PaymentAttemptStatus.FAILED, providerTradeNo, params.get("PaymentType"),
                     resultCode, truncate(params.get("RtnMsg")), null);
-            log.info("訂單 {} 付款失敗（{}）：{}", orderNo, resultCode, params.get("RtnMsg"));
+            log.info("訂單 {} 付款失敗（{}）：{}", orderNo, resultCode, LogValues.safe(params.get("RtnMsg")));
             return ECPAY_OK;
         }
 

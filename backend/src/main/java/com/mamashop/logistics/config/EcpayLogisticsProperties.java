@@ -1,5 +1,7 @@
 package com.mamashop.logistics.config;
 
+import com.mamashop.common.ecpay.EcpayEnvironment;
+
 import com.mamashop.order.dto.CvsNameRule;
 import java.util.regex.Pattern;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -34,6 +36,9 @@ public record EcpayLogisticsProperties(boolean enabled, String merchantId, Strin
             throw new IllegalStateException(
                     "已開啟綠界物流（ECPAY_LOGISTICS_ENABLED=true），但 ECPAY_LOGISTICS_MERCHANT_ID、"
                             + "ECPAY_LOGISTICS_API_URL、SITE_URL 沒有設定完整");
+        }
+        if (enabled) {
+            EcpayEnvironment.check("ECPAY_LOGISTICS", "ECPAY_LOGISTICS_API_URL", apiUrl, merchantId, hashKey);
         }
         if (!isBlank(senderName) && !CvsNameRule.isValid(senderName)) {
             throw new IllegalStateException("ECPAY_LOGISTICS_SENDER_NAME 格式不符：中文 2～5 字或英文 4～10 字，不能有數字和符號");
