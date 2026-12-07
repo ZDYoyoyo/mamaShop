@@ -47,9 +47,12 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -176,7 +179,8 @@ class ShipmentIntegrationTest {
     }
 
     @Test
-    void createShipment_networkErrorOrForgedResponse_isRejected() {
+    @ExtendWith(OutputCaptureExtension.class)
+    void createShipment_networkErrorOrForgedResponse_isRejected(CapturedOutput output) {
         String orderNo = processingOrder(CvsBrand.FAMILY);
         when(gateway.post(eq("/Express/Create"), anyMap())).thenThrow(new ResourceAccessException("timeout"));
         assertThatThrownBy(() -> shipmentService.createShipment(orderNo, 1, customer.getId(), null))
@@ -189,6 +193,8 @@ class ShipmentIntegrationTest {
         assertThatThrownBy(() -> shipmentService.createShipment(orderNo, 1, customer.getId(), null))
                 .hasMessageContaining("無法驗證");
         assertThat(status(orderNo)).isEqualTo(OrderStatus.PROCESSING);
+        // log 只記編號，不能把回應原文（含收件人姓名）寫進去
+        assertThat(output.getOut()).contains("回應簽章錯誤").contains("AllPayLogisticsID=").doesNotContain("王小明");
     }
 
     @Test

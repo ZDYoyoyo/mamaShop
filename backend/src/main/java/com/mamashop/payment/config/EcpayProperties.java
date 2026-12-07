@@ -1,5 +1,7 @@
 package com.mamashop.payment.config;
 
+import com.mamashop.common.ecpay.EcpayEnvironment;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -24,6 +26,9 @@ public record EcpayProperties(boolean enabled, String merchantId, String hashKey
             throw new IllegalStateException(
                     "已開啟線上付款（ECPAY_ENABLED=true），但 ECPAY_MERCHANT_ID、ECPAY_HASH_KEY、ECPAY_HASH_IV、"
                             + "ECPAY_CASHIER_URL、SITE_URL 沒有設定完整");
+        }
+        if (enabled) {
+            EcpayEnvironment.check("ECPAY", "ECPAY_CASHIER_URL", cashierUrl, merchantId, hashKey);
         }
         siteUrl = siteUrl != null && siteUrl.endsWith("/") ? siteUrl.substring(0, siteUrl.length() - 1) : siteUrl;
     }

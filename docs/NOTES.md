@@ -1789,7 +1789,8 @@ P 系列做完後整個專案檢查一次：PLAN 的完成狀況、後來的任�
   - 綠界本身不會送出名稱重複的參數，正常的通知不受影響（既有的金流、物流整合測試都通過）
 - ✅ `EcpayCheckMacValueTest` 新增測試：修正前「塞了假 RtnCode 的通知」驗證通過（測試失敗），修正後不通過
 - ℹ️ 真的被利用的前提是攻擊者先拿到一則真的物流通知（例如 Nginx 或 log 有記錄通知的內容）。正式主機上確認沒有記錄 `/api/logistics/ecpay/notify` 的 request body
-- 🔲 稽核的其他強化建議這次沒做：檢查碼組字串時 `&`、`=` 沒有跳脫；啟動時擋「正式收銀台網址＋公開測試金鑰」的組合；log 不要記綠界回傳的原始內容（可能含收件人個資）
+- 🔲 稽核的其他強化建議這次沒做：檢查碼組字串時 `&`、`=` 沒有跳脫
+- ✅ 啟動時擋「正式網址＋公開測試金鑰」、log 不記綠界原始內容：見下方「綠界上線前強化」（2026-12-07）
 
 ### 稽核報告存檔
 
@@ -1868,3 +1869,33 @@ P 系列做完後整個專案檢查一次：PLAN 的完成狀況、後來的任�
 
 ### 之後要注意
 - `OrderNumberGeneratorTest.numbersAreNotRepeated` 偶爾會失敗（這次全套測試遇到 1 次，重跑 3 次都通過）：訂單編號後 10 位是亂數，產生 1 萬個時發生重複的機率約 0.5%（生日問題），是測試本身的機率問題，不是這次改動造成的。正式環境同一天不會有上萬筆訂單，而且 `order_no` 有唯一約束擋著。之後可以把測試數量降低或改成檢查碰撞時會重試
+
+## 綠界上線前強化（資安稽核的強化建議，2026-12-07）
+
+申請綠界正式商店之前先做，避免換金鑰時設錯。
+
+### 做了什麼
+- `common/ecpay/EcpayEnvironment`：金流（`EcpayProperties`）、物流（`EcpayLogisticsProperties`）開啟時，啟動就檢查
+  1. 網址必須是 `https://` 而且主機在 `ecpay.com.tw` 底下（`payment.ecpay.com.tw.evil.example` 這種也擋）
+  2. **正式網址（`payment.ecpay.com.tw`、`logistics.ecpay.com.tw`）＋綠界公開的測試商店代號或 HashKey → 拒絕啟動**
+- `common/logging/LogValues.safe()`：外部送進來的值寫進 log 前，把換行等控制字元換成 `_`、截到 64 字
+- 改掉會把綠界原始內容寫進 log 的地方：
+  - `ShipmentService` 建立物流單回應簽章錯誤：原本整段回應（含收件人姓名、手機）寫進 log → 只記 AllPayLogisticsID、MerchantTradeNo
+  - `CvsMapService` 地圖回傳格式不對：原本整包參數 → 只記 LogisticsSubType、CVSStoreID
+  - 金流、物流通知在「檢查碼還沒驗過」時記的編號、商店代號，以及付款失敗的 RtnMsg：都先過 `LogValues.safe()`
+- `deploy/.env.example`：說明沒填網址時預設是**正式**環境，用測試商店時要填 `-stage` 網址
+
+### 設計
+- **為什麼要擋**：綠界測試商店的代號與 HashKey 寫在官方文件上，任何人都拿得到。正式環境如果還在用（例如只改了網址、忘了換金鑰），任何人都能自己算出檢查碼，送出「付款成功」的假通知讓訂單變成已付款。這種錯誤在畫面上看不出來，所以在啟動時就擋下，而不是等出事
+- **為什麼放在 properties 的 compact constructor**：和原本「開了卻沒填完整就啟動失敗」同一個地方。Spring Boot 綁定 `@ConfigurationProperties` 時就會執行，設定錯的話 context 起不來，`update.sh` 的健康檢查會顯示失敗（傳統 Spring MVC 通常要自己寫 `@PostConstruct` 檢查）
+- **反方向（測試網址＋正式金鑰）不擋**：綠界測試環境不認正式商店，第一次付款就會失敗，不會造成損失
+- **比對商店代號或 HashKey 其中一個就擋**：涵蓋「換了商店代號、忘了換金鑰」的情況。只列 HashKey、不列 HashIV（兩個是一起公開的，比一個就夠）
+- **log injection**：通知的參數在驗檢查碼之前完全由對方決定，含換行的話可以在 log 裡偽造一整行假紀錄。驗過檢查碼之後的值由綠界簽過，但付款失敗的 RtnMsg 也一起整理，規則簡單：外部值一律先過 `LogValues.safe()`
+
+### 部署時要注意（重要）
+- `docker-compose.prod.yml` 的網址**預設是正式環境**。正式主機現在用的是綠界公開的測試商店，如果 `deploy/.env` 沒有填 `ECPAY_CASHIER_URL`／`ECPAY_LOGISTICS_API_URL` 的 `-stage` 網址，這版部署後後端會拒絕啟動。部署前先確認：
+  `grep -E "ECPAY_ENABLED|ECPAY_CASHIER_URL|ECPAY_LOGISTICS_ENABLED|ECPAY_LOGISTICS_API_URL" deploy/.env`
+- 拿到正式商店後：同時換商店代號、HashKey、HashIV，並把兩個網址改成正式（或刪掉那兩行用預設值）。漏換任何一個金鑰，後端會拒絕啟動並說明是哪個變數
+
+### 刻意沒做
+- 檢查碼組字串時 `&`、`=` 沒有跳脫（稽核強化建議）：綠界的演算法本身就是這樣定義，改了會和綠界算的不一致；檢查碼驗過的參數已經限定為綠界簽過的內容

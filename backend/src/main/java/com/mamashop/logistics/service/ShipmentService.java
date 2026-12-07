@@ -6,6 +6,7 @@ import com.mamashop.common.ecpay.EcpayCheckMacValue.Algorithm;
 import com.mamashop.common.exception.BusinessException;
 import com.mamashop.common.exception.ErrorCode;
 import com.mamashop.common.exception.NotFoundException;
+import com.mamashop.common.logging.LogValues;
 import com.mamashop.logistics.config.EcpayLogisticsProperties;
 import com.mamashop.logistics.dto.LabelFormResponse;
 import com.mamashop.logistics.dto.ShipmentResponse;
@@ -180,13 +181,17 @@ public class ShipmentService {
         int bar = body.indexOf('|');
         if (!body.startsWith("1|")) {
             String reason = bar >= 0 ? body.substring(bar + 1) : body;
-            log.warn("訂單 {} 綠界建立物流單失敗：{}", orderNo, body);
+            // 失敗時綠界回「錯誤代碼|原因」，不含收件人資料；仍先整理過再寫 log
+            log.warn("訂單 {} 綠界建立物流單失敗：{}", orderNo, LogValues.safe(body));
             throw new BusinessException(ErrorCode.SHIPMENT_CREATE_FAILED, "綠界建立物流單失敗：" + truncate(reason));
         }
         Map<String, String> result = parseResponse(body.substring(2));
         // 回應也有簽章：確認真的是綠界回的（防止連線被攔截竄改寄件代碼）
         if (!EcpayCheckMacValue.verify(result, properties.hashKey(), properties.hashIv(), Algorithm.MD5)) {
-            log.error("訂單 {} 綠界建立物流單的回應簽章錯誤，綠界那邊可能已經建立了物流單，請到綠界後台確認：{}", orderNo, body);
+            // 成功的回應裡有收件人姓名、手機：不要把整段原文寫進 log，只記查詢用的編號
+            log.error("訂單 {} 綠界建立物流單的回應簽章錯誤，綠界那邊可能已經建立了物流單，請到綠界後台確認"
+                            + "（AllPayLogisticsID={}，MerchantTradeNo={}）", orderNo,
+                    LogValues.safe(result.get("AllPayLogisticsID")), LogValues.safe(result.get("MerchantTradeNo")));
             throw new BusinessException(ErrorCode.SHIPMENT_CREATE_FAILED, "綠界的回應無法驗證，請到綠界後台確認");
         }
         if (!properties.merchantId().equals(result.get("MerchantID")) || isBlank(result.get("AllPayLogisticsID"))) {
@@ -250,17 +255,17 @@ public class ShipmentService {
             return "0|Disabled";
         }
         if (!EcpayCheckMacValue.verify(params, properties.hashKey(), properties.hashIv(), Algorithm.MD5)) {
-            log.warn("綠界物流通知的簽章錯誤，忽略（AllPayLogisticsID={}）", params.get("AllPayLogisticsID"));
+            log.warn("綠界物流通知的簽章錯誤，忽略（AllPayLogisticsID={}）", LogValues.safe(params.get("AllPayLogisticsID")));
             return "0|CheckMacValue Error";
         }
         if (!properties.merchantId().equals(params.get("MerchantID"))) {
-            log.warn("綠界物流通知的商店代號不符：{}", params.get("MerchantID"));
+            log.warn("綠界物流通知的商店代號不符：{}", LogValues.safe(params.get("MerchantID")));
             return "0|MerchantID Error";
         }
         String logisticsId = params.get("AllPayLogisticsID");
         String orderNo = shipmentRepository.findOrderNoByLogisticsId(logisticsId).orElse(null);
         if (orderNo == null) {
-            log.warn("綠界通知了不存在的物流單 {}", logisticsId);
+            log.warn("綠界通知了不存在的物流單 {}", LogValues.safe(logisticsId));
             return "0|Unknown AllPayLogisticsID";
         }
         // 先鎖訂單、再讀物流單：和後台操作、其他通知排隊

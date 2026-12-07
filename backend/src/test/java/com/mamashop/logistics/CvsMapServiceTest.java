@@ -12,6 +12,9 @@ import java.net.URI;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /** 超商電子地圖（P02）：組地圖參數、檢查地圖回傳的門市資料 */
@@ -83,6 +86,19 @@ class CvsMapServiceTest {
         assertThat(c2c.handleMapReply(reply("FAMIC2C", "006598", " ", "")).getQuery()).isEqualTo("cvsMapError=1");
         assertThat(c2c.handleMapReply(reply("FAMIC2C", "006598", "門".repeat(51), "")).getQuery())
                 .isEqualTo("cvsMapError=1");
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void reply_withBadData_logsOnlyCheckedFields_withoutLineBreaks(CapturedOutput output) {
+        Map<String, String> params = reply("UNIMARTC2C", "131386\n2026-12-07 ERROR 假的一行", "", "高雄市某某路 1 號");
+
+        c2c.handleMapReply(params);
+
+        // 沒有簽章的外部參數：不整包寫進 log，換行換成 _，不能在 log 裡偽造出另一行
+        assertThat(output.getOut()).contains("CVSStoreID=131386_2026-12-07 ERROR 假的一行")
+                .doesNotContain("高雄市某某路")
+                .doesNotContain("131386\n");
     }
 
     @Test
