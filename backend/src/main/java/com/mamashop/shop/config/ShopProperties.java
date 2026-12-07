@@ -1,5 +1,6 @@
 package com.mamashop.shop.config;
 
+import java.util.regex.Pattern;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -15,9 +16,17 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param phone        客服電話
  * @param address      聯絡地址（可以只寫到縣市）
  * @param serviceHours 客服時間
+ * @param lineUrl      LINE 官方帳號的加好友連結（https://lin.ee/… 或 https://line.me/…）；沒填就不顯示 LINE 按鈕
  */
 @ConfigurationProperties(prefix = "app.shop")
-public record ShopProperties(String operator, String contactEmail, String phone, String address, String serviceHours) {
+public record ShopProperties(String operator, String contactEmail, String phone, String address, String serviceHours,
+                             String lineUrl) {
+
+    /**
+     * 只接受 LINE 官方的網域。這個連結會做成按鈕給顧客點：打錯字或被改成別的網址（例如釣魚網站）時，
+     * 寧可讓後端啟動失敗、馬上發現，也不要把顧客帶到別的地方。
+     */
+    private static final Pattern LINE_URL = Pattern.compile("^https://(lin\\.ee|line\\.me|page\\.line\\.me)/[^\\s\"'<>]+$");
 
     public ShopProperties {
         operator = trim(operator);
@@ -25,6 +34,10 @@ public record ShopProperties(String operator, String contactEmail, String phone,
         phone = trim(phone);
         address = trim(address);
         serviceHours = trim(serviceHours);
+        lineUrl = trim(lineUrl);
+        if (!lineUrl.isEmpty() && !LINE_URL.matcher(lineUrl).matches()) {
+            throw new IllegalStateException("SHOP_LINE_URL 必須是 LINE 官方帳號的連結（https://lin.ee/… 或 https://line.me/…），目前是：" + lineUrl);
+        }
     }
 
     /** 經營者、Email、電話、地址都有填（客服時間可以不填） */

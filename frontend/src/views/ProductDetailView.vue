@@ -11,6 +11,7 @@ import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
 import { getProduct } from '@/api/catalog'
 import LoadError from '@/components/LoadError.vue'
+import LineContactButton from '@/components/LineContactButton.vue'
 import ProductImage from '@/components/ProductImage.vue'
 import { MAX_QUANTITY_PER_PRODUCT, useCartStore } from '@/stores/cart'
 import { formatPrice, stockLabel } from '@/utils/format'
@@ -137,6 +138,9 @@ watch(() => props.id, load, { immediate: true })
         v-html 會把內容當 HTML 執行，萬一描述裡有 <script> 就是 XSS 漏洞
       -->
       <p v-if="product.description" class="description">{{ product.description }}</p>
+
+      <!-- 客製化（花色、繡字）或尺寸問題，顧客通常想先問再買 -->
+      <LineContactButton label="對商品有疑問、想客製化？用 LINE 問我們" class="ask-line" />
     </div>
   </article>
 </template>
@@ -259,6 +263,10 @@ h1 {
 
 .buy :deep(.el-button) {
   flex: 1;
+}
+
+.ask-line {
+  margin-top: 20px;
 }
 
 .description {

@@ -10,11 +10,16 @@ import 'element-plus/es/components/message/style/css'
 import { ArrowDown, ShoppingCart } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
+import { useShopStore } from '@/stores/shop'
+import LineContactButton from '@/components/LineContactButton.vue'
 
 const auth = useAuthStore()
 const cart = useCartStore()
 const route = useRoute()
 const router = useRouter()
+
+// 頁尾的 LINE 按鈕要用商店資訊（整個網站只會查一次，見 stores/shop.js）
+useShopStore().load()
 
 function logout() {
   auth.logout()
@@ -64,6 +69,7 @@ function logout() {
 
   <!-- 頁尾：每一頁都看得到購物須知與隱私權政策的連結 -->
   <footer class="site-footer">
+    <div class="footer-line"><LineContactButton /></div>
     <RouterLink :to="{ name: 'terms' }">購物須知與退換貨</RouterLink>
     <RouterLink :to="{ name: 'privacy' }">隱私權政策</RouterLink>
   </footer>
@@ -88,7 +94,11 @@ function logout() {
   font-size: 0.9rem;
 }
 
-.site-footer a {
+.footer-line {
+  margin-bottom: 8px;
+}
+
+.site-footer > a {
   /* 手機上好點：可點範圍至少 44px 高（和導覽列一樣的原則） */
   display: inline-flex;
   align-items: center;

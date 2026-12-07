@@ -8,6 +8,8 @@ vi.mock('@/api/catalog', () => ({
   getProducts: vi.fn(() => new Promise(() => {})),
   getCategories: vi.fn(() => new Promise(() => {})),
 }))
+vi.mock('@/api/shop', () => ({ getShopInfo: vi.fn() }))
+import { getShopInfo } from '@/api/shop'
 import { SHOP } from '@/config/shop'
 import { routes } from '@/router'
 import StoreLayout from '@/layouts/StoreLayout.vue'
@@ -27,6 +29,7 @@ describe('StoreLayout', () => {
     localStorage.clear()
     setActivePinia(createPinia())
     SHOP.testNotice = original
+    vi.mocked(getShopInfo).mockResolvedValue({ name: '達玲手作', lineUrl: '' })
   })
 
   it('測試期間每一頁最上方顯示「網站測試中」', async () => {
@@ -41,5 +44,21 @@ describe('StoreLayout', () => {
     const wrapper = await mountLayout()
 
     expect(wrapper.find('.test-notice').exists()).toBe(false)
+  })
+
+  it('有設定 LINE 官方帳號：頁尾顯示 LINE 按鈕，開新分頁', async () => {
+    vi.mocked(getShopInfo).mockResolvedValue({ name: '達玲手作', lineUrl: 'https://lin.ee/AbCdEfG' })
+    const wrapper = await mountLayout()
+
+    const line = wrapper.find('.site-footer .line-button')
+    expect(line.attributes('href')).toBe('https://lin.ee/AbCdEfG')
+    expect(line.attributes('target')).toBe('_blank')
+    expect(line.attributes('rel')).toContain('noopener')
+  })
+
+  it('還沒設定 LINE：不顯示按鈕', async () => {
+    const wrapper = await mountLayout()
+
+    expect(wrapper.find('.line-button').exists()).toBe(false)
   })
 })

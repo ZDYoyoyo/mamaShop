@@ -20,7 +20,8 @@ class ShopInfoIntegrationTest {
             "app.shop.contact-email= service@example.com ",
             "app.shop.phone=0900000000",
             "app.shop.address=高雄市",
-            "app.shop.service-hours=週一至週五 10:00-18:00"
+            "app.shop.service-hours=週一至週五 10:00-18:00",
+            "app.shop.line-url= https://lin.ee/AbCdEfG "
     })
     @AutoConfigureMockMvc
     class Configured {
@@ -37,6 +38,7 @@ class ShopInfoIntegrationTest {
                     .andExpect(jsonPath("$.data.phone").value("0900000000"))
                     .andExpect(jsonPath("$.data.address").value("高雄市"))
                     .andExpect(jsonPath("$.data.serviceHours").value("週一至週五 10:00-18:00"))
+                    .andExpect(jsonPath("$.data.lineUrl").value("https://lin.ee/AbCdEfG"))
                     .andExpect(jsonPath("$.data.complete").value(true));
         }
     }
@@ -53,6 +55,7 @@ class ShopInfoIntegrationTest {
             mockMvc.perform(get("/api/shop-info"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.operator").value(""))
+                    .andExpect(jsonPath("$.data.lineUrl").value(""))
                     .andExpect(jsonPath("$.data.complete").value(false));
         }
     }
