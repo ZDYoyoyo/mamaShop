@@ -1972,3 +1972,14 @@ P 系列做完後整個專案檢查一次：PLAN 的完成狀況、後來的任�
 - 查詢逾時／綠界回錯誤 → 不取消、會重試
 - 查詢結果與晚到的通知同時發生 → 只處理一次（鎖訂單＋冪等）
 
+---
+
+## 店名改成「達玲幸福手作」、頁尾顯示聯絡 Email（2026-12-22）
+
+- 店名：前端 `config/shop.js` 的 `name`、`index.html` 的 `<title>`、後端 `common/ShopInfo.java` 的 `NAME`（通知信、綠界付款頁交易說明、物流單商品名稱「達玲幸福手作商品」），以及相關測試的預期值
+- 頁尾（`StoreLayout.vue`）顯示「聯絡我們：Email」：資料來自主機 `deploy/.env` 的 `SHOP_CONTACT_EMAIL`（經 `/api/shop-info`），沒設定就不顯示。原因：綠界審核要求販售網站標示「與綠界賣家資料驗證相同的E-mail或電話」，可放頁尾（<https://support.ecpay.com.tw/4862/>）
+- ⚠️ **送綠界審核前**：主機 `deploy/.env` 要填好 `SHOP_OPERATOR`、`SHOP_CONTACT_EMAIL`、`SHOP_PHONE`、`SHOP_ADDRESS`、`SHOP_SERVICE_HOURS`，Email 要和申請綠界的會員資料相同；沒填的話購物須知頁會顯示「（待補）」與「暫定版本」，頁尾也不會有 Email
+- 物流商品名稱改了：之後建立正式物流單時確認綠界接受（上次「達玲手作商品」在測試環境驗證過，長度與字元類型相同）
+- 🔲 營業前到智慧財產局商標檢索確認「達玲幸福手作」沒有人在同類商品註冊
+- 測試：前端 vitest 全部通過（新增頁尾 Email 有／沒有設定兩個測試）、lint、build 通過；後端 `OrderEmailComposerTest` 通過。需要資料庫的後端測試（`ShopInfoIntegrationTest`、`OrderNotificationIntegrationTest`）本機這次拉不到 Docker 映像檔（Docker Hub 429），交給 CI
+

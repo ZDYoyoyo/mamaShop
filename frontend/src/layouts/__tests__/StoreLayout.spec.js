@@ -29,7 +29,7 @@ describe('StoreLayout', () => {
     localStorage.clear()
     setActivePinia(createPinia())
     SHOP.testNotice = original
-    vi.mocked(getShopInfo).mockResolvedValue({ name: '達玲手作', lineUrl: '' })
+    vi.mocked(getShopInfo).mockResolvedValue({ name: '達玲幸福手作', lineUrl: '' })
   })
 
   it('測試期間每一頁最上方顯示「網站測試中」', async () => {
@@ -47,13 +47,28 @@ describe('StoreLayout', () => {
   })
 
   it('有設定 LINE 官方帳號：頁尾顯示 LINE 按鈕，開新分頁', async () => {
-    vi.mocked(getShopInfo).mockResolvedValue({ name: '達玲手作', lineUrl: 'https://lin.ee/AbCdEfG' })
+    vi.mocked(getShopInfo).mockResolvedValue({ name: '達玲幸福手作', lineUrl: 'https://lin.ee/AbCdEfG' })
     const wrapper = await mountLayout()
 
     const line = wrapper.find('.site-footer .line-button')
     expect(line.attributes('href')).toBe('https://lin.ee/AbCdEfG')
     expect(line.attributes('target')).toBe('_blank')
     expect(line.attributes('rel')).toContain('noopener')
+  })
+
+  it('有設定聯絡 Email：頁尾顯示 Email（綠界審核要求）', async () => {
+    vi.mocked(getShopInfo).mockResolvedValue({ name: '達玲幸福手作', contactEmail: 'service@example.com' })
+    const wrapper = await mountLayout()
+
+    const contact = wrapper.find('.site-footer .footer-contact')
+    expect(contact.text()).toContain('service@example.com')
+    expect(contact.find('a').attributes('href')).toBe('mailto:service@example.com')
+  })
+
+  it('還沒設定聯絡 Email：頁尾不顯示', async () => {
+    const wrapper = await mountLayout()
+
+    expect(wrapper.find('.footer-contact').exists()).toBe(false)
   })
 
   it('還沒設定 LINE：不顯示按鈕', async () => {

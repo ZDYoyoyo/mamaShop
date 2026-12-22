@@ -14,7 +14,7 @@ import { settle } from '@/test-utils'
 import TermsView from '@/views/TermsView.vue'
 
 const COMPLETE = {
-  name: '達玲手作', operator: '王大明', contactEmail: 'service@example.com',
+  name: '達玲幸福手作', operator: '王大明', contactEmail: 'service@example.com',
   phone: '0900000000', address: '高雄市', serviceHours: '週一至週五 10:00-18:00', complete: true,
 }
 
