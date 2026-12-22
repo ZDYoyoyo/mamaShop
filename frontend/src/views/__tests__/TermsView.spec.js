@@ -67,6 +67,14 @@ describe('TermsView', () => {
     expect(text).not.toContain('刷退')
   })
 
+  it('貨到付款關閉：不列出貨到付款與匯款退款', async () => {
+    vi.mocked(getPaymentOptions).mockResolvedValue({ onlinePaymentEnabled: true, codEnabled: false, paymentTimeoutMinutes: 30 })
+    const text = (await mountTerms()).text()
+
+    expect(text).not.toContain('貨到付款')
+    expect(text).toContain('信用卡線上付款')
+  })
+
   it('經營者資料沒填完：顯示暫定版本的提醒與「待補」', async () => {
     vi.mocked(getShopInfo).mockResolvedValue({ ...COMPLETE, phone: '', complete: false })
     const wrapper = await mountTerms()

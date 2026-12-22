@@ -92,6 +92,13 @@ public class OrderService {
     private boolean onlinePaymentEnabled;
 
     /**
+     * 貨到付款有沒有開（主機的 COD_ENABLED，預設開）。
+     * 初始值寫 true：單元測試（@InjectMocks）不會經過 Spring 注入，維持預設「開」，關閉的情況用 ReflectionTestUtils 設定
+     */
+    @Value("${app.payment.cod-enabled:true}")
+    private boolean codEnabled = true;
+
+    /**
      * 每位會員最多幾筆未處理訂單（0 = 不限制）。
      * 同樣用欄位注入：單元測試預設 0（不限制），需要時用 ReflectionTestUtils 設定
      */
@@ -133,6 +140,10 @@ public class OrderService {
         boolean online = request.paymentMethod() == PaymentMethod.ONLINE;
         if (online && !onlinePaymentEnabled) {
             throw new BusinessException(ErrorCode.PAYMENT_METHOD_UNAVAILABLE);
+        }
+        // 貨到付款關閉時也要在後端擋：前端隱藏選項只是方便顧客，有人可以直接呼叫 API
+        if (!online && !codEnabled) {
+            throw new BusinessException(ErrorCode.COD_UNAVAILABLE);
         }
 
         // 運送方式與運費（停用中的不能用）

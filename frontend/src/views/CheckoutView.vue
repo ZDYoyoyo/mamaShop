@@ -8,6 +8,8 @@
  * - 成功後移除已下單的品項：貨到付款導向訂單完成頁；
  *   線上付款（P01）接著呼叫「前往付款」，整頁跳到綠界。前往付款失敗就導向訂單頁，那裡可以再按「前往付款」
  * - 線上付款要後端有開（/payments/options），沒開或查詢失敗就只顯示貨到付款
+ * - 貨到付款也可以關（主機 COD_ENABLED=false → codEnabled: false）：只剩線上付款，預設選線上付款；
+ *   兩種都沒開就顯示「暫停接單」、不能送出（後端也會擋）
  * - 超商取貨（P02）：後端有開電子地圖（/logistics/options）就用地圖選門市，否則手動填店號。
  *   按「選擇門市」→ 表單暫存到 sessionStorage → 整頁跳到綠界地圖 → 選好後回到 /checkout?cvsBrand=...&cvsStoreCode=...
  *   → 拿回暫存、填入門市、把網址參數清掉
@@ -59,8 +61,12 @@ const form = reactive({
 })
 
 /** 線上付款設定（P01）：{ onlinePaymentEnabled, paymentTimeoutMinutes } */
-const paymentOptions = ref({ onlinePaymentEnabled: false, paymentTimeoutMinutes: 30 })
+const paymentOptions = ref({ onlinePaymentEnabled: false, codEnabled: true, paymentTimeoutMinutes: 30 })
 const isOnline = computed(() => form.paymentMethod === 'ONLINE')
+/** 舊版後端沒有 codEnabled 欄位：當作有開 */
+const codEnabled = computed(() => paymentOptions.value.codEnabled !== false)
+/** 兩種付款方式都沒開：暫停接單 */
+const noPaymentMethod = computed(() => !codEnabled.value && !paymentOptions.value.onlinePaymentEnabled)
 
 /** 超商電子地圖（P02）：{ cvsMapEnabled } */
 const logisticsOptions = ref({ cvsMapEnabled: false })
@@ -120,6 +126,8 @@ async function load() {
       getLogisticsOptions().catch(() => null),
     ])
     if (options) paymentOptions.value = options
+    // 貨到付款關閉：改成線上付款（預設值、或從電子地圖回來的暫存表單都可能是貨到付款）
+    if (!codEnabled.value && paymentOptions.value.onlinePaymentEnabled) form.paymentMethod = 'ONLINE'
     if (logistics) logisticsOptions.value = logistics
     checkoutToken.value = token.token
     notices.value = cartNotices
@@ -215,7 +223,7 @@ const serverErrors = ref({})
 
 async function submit() {
   // 已經在送出中就不再送（雙重保險：按鈕本身也會停用）
-  if (submitting.value || redirectMessage.value) return
+  if (submitting.value || redirectMessage.value || noPaymentMethod.value) return
   submitError.value = ''
   serverErrors.value = {}
   if (!(await formRef.value.validate().catch(() => false))) return
@@ -388,11 +396,19 @@ async function refreshCheckoutToken() {
 
       <section class="block card">
         <h2>付款方式</h2>
-        <el-radio-group v-if="paymentOptions.onlinePaymentEnabled" v-model="form.paymentMethod" class="methods">
+        <el-alert
+          v-if="noPaymentMethod"
+          title="目前暫停接單，造成不便敬請見諒"
+          type="warning"
+          :closable="false"
+          show-icon
+        />
+        <el-radio-group v-else-if="codEnabled && paymentOptions.onlinePaymentEnabled" v-model="form.paymentMethod" class="methods">
           <el-radio value="COD" border size="large">{{ PAYMENT_METHOD_LABELS.COD }}：收到商品時付款</el-radio>
           <el-radio value="ONLINE" border size="large">{{ PAYMENT_METHOD_LABELS.ONLINE }}</el-radio>
         </el-radio-group>
-        <p v-else class="payment">{{ PAYMENT_METHOD_LABELS.COD }}：收到商品時付款</p>
+        <p v-else-if="codEnabled" class="payment">{{ PAYMENT_METHOD_LABELS.COD }}：收到商品時付款</p>
+        <p v-else class="payment">{{ PAYMENT_METHOD_LABELS.ONLINE }}</p>
         <p v-if="isOnline" class="hint">
           下單後會前往綠界科技的付款頁輸入信用卡（卡號不會經過本網站）。
           請在 {{ paymentOptions.paymentTimeoutMinutes }} 分鐘內完成付款，逾時訂單會自動取消。
@@ -413,7 +429,7 @@ async function refreshCheckoutToken() {
         </el-form-item>
 
         <el-alert v-if="submitError" :title="submitError" type="error" :closable="false" show-icon class="submit-error" />
-        <el-button type="primary" size="large" native-type="submit" :loading="submitting" :disabled="submitting" class="submit">
+        <el-button type="primary" size="large" native-type="submit" :loading="submitting" :disabled="submitting || noPaymentMethod" class="submit">
           {{ submitting ? '送出中…' : isOnline ? '確認下單並前往付款' : '確認下單' }}
         </el-button>
       </section>

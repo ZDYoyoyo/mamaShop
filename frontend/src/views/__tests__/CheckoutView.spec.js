@@ -276,6 +276,33 @@ describe('CheckoutView 線上付款（P01）', () => {
     expect(wrapper.find('button.submit').exists()).toBe(false)
   })
 
+  it('貨到付款關閉（COD_ENABLED=false）：只顯示線上付款，送出 ONLINE', async () => {
+    vi.mocked(getPaymentOptions).mockResolvedValue({ onlinePaymentEnabled: true, codEnabled: false, paymentTimeoutMinutes: 30 })
+    vi.mocked(startPayment).mockResolvedValue({ action: 'https://payment-stage.ecpay.com.tw/x', fields: {} })
+    useCartStore().addItem(tote, 1)
+    const { wrapper } = await mountCheckout()
+
+    expect(wrapper.text()).not.toContain('貨到付款')
+    expect(wrapper.find('button.submit').text()).toBe('確認下單並前往付款')
+    await input(wrapper, '收件地址').setValue('台北市')
+    await wrapper.find('form').trigger('submit')
+
+    await vi.waitFor(() => expect(createOrder).toHaveBeenCalled())
+    expect(vi.mocked(createOrder).mock.calls[0][0].paymentMethod).toBe('ONLINE')
+  })
+
+  it('兩種付款方式都沒開：顯示暫停接單，不能送出', async () => {
+    vi.mocked(getPaymentOptions).mockResolvedValue({ onlinePaymentEnabled: false, codEnabled: false, paymentTimeoutMinutes: 30 })
+    useCartStore().addItem(tote, 1)
+    const { wrapper } = await mountCheckout()
+
+    expect(wrapper.text()).toContain('目前暫停接單')
+    expect(wrapper.find('button.submit').attributes('disabled')).toBeDefined()
+    await wrapper.find('form').trigger('submit')
+    await settle()
+    expect(createOrder).not.toHaveBeenCalled()
+  })
+
   it('訂單成立但前往付款失敗：導向訂單頁（那裡可以再付款）', async () => {
     vi.mocked(startPayment).mockRejectedValue(new ApiError({ status: 500, code: 'INTERNAL_ERROR', message: '系統錯誤' }))
     useCartStore().addItem(tote, 1)
