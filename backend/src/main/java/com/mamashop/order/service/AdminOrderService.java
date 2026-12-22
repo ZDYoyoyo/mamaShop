@@ -268,6 +268,14 @@ public class AdminOrderService {
                     return true;
                 }
             }
+            case DELIVERED -> {
+                if (status == OrderStatus.SHIPPED) {
+                    changeStatus(order, OrderStatus.DELIVERED, null, note);
+                    // 和後台按「已送達」一樣：宅配訂單排定 N 天後自動完成（M02），完成時才標記貨到付款已收款
+                    eventPublisher.publishEvent(new OrderDeliveredEvent(orderNo, order.getShippingMethod()));
+                    return true;
+                }
+            }
             case PICKED_UP -> {
                 if (status == OrderStatus.SHIPPED) {
                     changeStatus(order, OrderStatus.DELIVERED, null, "（到店通知沒收到，依取件通知補上）");

@@ -172,6 +172,9 @@ app:
       # 寄件人（P03）：印在寄件單上，未取件的包裹會退給這個人
       sender-name: ${ECPAY_LOGISTICS_SENDER_NAME:}
       sender-cell-phone: ${ECPAY_LOGISTICS_SENDER_CELL_PHONE:}
+      # 黑貓宅配的寄件人郵遞區號與地址：兩個都有填，後台的宅配訂單才能「建立黑貓物流單並出貨」
+      sender-zip-code: ${ECPAY_LOGISTICS_SENDER_ZIP_CODE:}
+      sender-address: ${ECPAY_LOGISTICS_SENDER_ADDRESS:}
   admin:
     # 預設管理員：啟動時若這個 email 還不存在就建立。沒設定則略過
     email: ${ADMIN_EMAIL:}
