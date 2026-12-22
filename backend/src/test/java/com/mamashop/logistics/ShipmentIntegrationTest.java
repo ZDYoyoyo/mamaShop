@@ -18,6 +18,8 @@ import com.mamashop.common.ecpay.EcpayCheckMacValue.Algorithm;
 import com.mamashop.common.exception.BusinessException;
 import com.mamashop.common.exception.ErrorCode;
 import com.mamashop.logistics.dto.LabelFormResponse;
+import com.mamashop.logistics.dto.HomeParcel;
+import com.mamashop.logistics.dto.HomeParcel.PackageSize;
 import com.mamashop.logistics.dto.ShipmentResponse;
 import com.mamashop.logistics.service.EcpayLogisticsGateway;
 import com.mamashop.logistics.service.ShipmentService;
@@ -75,6 +77,8 @@ import org.springframework.web.client.ResourceAccessException;
         "app.logistics.ecpay.hash-iv=" + ShipmentIntegrationTest.HASH_IV,
         "app.logistics.ecpay.sender-name=王媽媽",
         "app.logistics.ecpay.sender-cell-phone=0911222333",
+        "app.logistics.ecpay.sender-zip-code=832",
+        "app.logistics.ecpay.sender-address=高雄市林園區林園北路100號",
         "app.logistics.ecpay.site-url=https://shop.example.com"})
 @AutoConfigureMockMvc
 class ShipmentIntegrationTest {
@@ -203,14 +207,94 @@ class ShipmentIntegrationTest {
         assertThatThrownBy(() -> shipmentService.createShipment(orderNo, 0, customer.getId(), null))
                 .extracting("errorCode").isEqualTo(ErrorCode.CONFLICT);
 
-        String homeOrder = orderService.createOrder(customer.getId(), new CreateOrderRequest(
-                List.of(new CreateOrderRequest.Item(product.getId(), 1)), ShippingMethodCode.HOME_DELIVERY,
-                "王小明", "0912345678", "台北市", null, null, null, null)).orderNo();
-        adminOrderService.confirm(homeOrder, 0, customer.getId(), null);
-        assertThatThrownBy(() -> shipmentService.createShipment(homeOrder, 1, customer.getId(), null))
+        // 還沒確認（待確認）的訂單不能出貨。宅配訂單現在可以建立黑貓物流單，見下面「黑貓宅配」的測試
+        String unconfirmed = orderService.createOrder(customer.getId(), new CreateOrderRequest(
+                List.of(new CreateOrderRequest.Item(product.getId(), 1)), ShippingMethodCode.CVS_PICKUP,
+                "王小明", "0912345678", null, CvsBrand.SEVEN, "131386", "測試門市", null)).orderNo();
+        assertThatThrownBy(() -> shipmentService.createShipment(unconfirmed, 0, customer.getId(), null))
                 .extracting("errorCode").isEqualTo(ErrorCode.SHIPMENT_NOT_ALLOWED);
 
         verify(gateway, never()).post(any(), anyMap());
+    }
+
+    // ===== 黑貓宅配 =====
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void createHomeShipment_sendsAddressAndSize_thenShipsWithBookingNote() {
+        String orderNo = processingHomeOrder("台北市中正區重慶南路一段122號");
+        String logisticsId = stubHomeCreateSuccess("602099014126");
+
+        AdminOrderDetailResponse result = shipmentService.createShipment(orderNo, 1, customer.getId(), null,
+                new HomeParcel(PackageSize.SIZE_90, "100"));
+
+        assertThat(result.order().status()).isEqualTo(OrderStatus.SHIPPED);
+        assertThat(result.order().trackingNo()).isEqualTo("602099014126"); // 黑貓託運單號
+        assertThat(result.histories().getLast().note()).contains("綠界黑貓物流單 " + logisticsId);
+
+        ArgumentCaptor<Map<String, String>> sent = ArgumentCaptor.forClass(Map.class);
+        verify(gateway).post(eq("/Express/Create"), sent.capture());
+        assertThat(sent.getValue())
+                .containsEntry("LogisticsType", "HOME")
+                .containsEntry("LogisticsSubType", "TCAT")
+                .containsEntry("GoodsAmount", "320") // 220 + 宅配運費 100
+                .containsEntry("IsCollection", "Y") // 貨到付款：黑貓代收（金額就是 GoodsAmount）
+                .containsEntry("SenderZipCode", "832")
+                .containsEntry("SenderAddress", "高雄市林園區林園北路100號")
+                .containsEntry("ReceiverZipCode", "100")
+                .containsEntry("ReceiverAddress", "台北市中正區重慶南路一段122號")
+                .containsEntry("Distance", "01") // 高雄寄台北：外縣市
+                .containsEntry("Specification", "0002") // 90 cm
+                .containsEntry("Temperature", "0001")
+                .containsEntry("ScheduledPickupTime", "4")
+                .doesNotContainKeys("CollectionAmount", "ReceiverStoreID");
+        assertThat(EcpayCheckMacValue.verify(sent.getValue(), HASH_KEY, HASH_IV, Algorithm.MD5)).isTrue();
+
+        ShipmentResponse shipment = shipmentService.findShipment(orderNo).orElseThrow();
+        assertThat(shipment.bookingNote()).isEqualTo("602099014126");
+        assertThat(shipment.logisticsSubType()).isEqualTo("TCAT");
+    }
+
+    @Test
+    void createHomeShipment_withoutZipOrWithShortAddress_isRejectedBeforeCallingEcpay() {
+        String orderNo = processingHomeOrder("台北市中正區重慶南路一段122號");
+        assertThatThrownBy(() -> shipmentService.createShipment(orderNo, 1, customer.getId(), null,
+                new HomeParcel(PackageSize.SIZE_60, null)))
+                .extracting("errorCode").isEqualTo(ErrorCode.VALIDATION_FAILED);
+
+        String shortAddress = processingHomeOrder("台北市");
+        assertThatThrownBy(() -> shipmentService.createShipment(shortAddress, 1, customer.getId(), null,
+                new HomeParcel(PackageSize.SIZE_60, "100")))
+                .extracting("errorCode").isEqualTo(ErrorCode.HOME_SHIPMENT_ADDRESS_INVALID);
+
+        verify(gateway, never()).post(any(), anyMap());
+        assertThat(status(orderNo)).isEqualTo(OrderStatus.PROCESSING);
+    }
+
+    @Test
+    void homeNotifications_deliveredThenAutoComplete_orReturned() throws Exception {
+        String orderNo = processingHomeOrder("台北市中正區重慶南路一段122號");
+        String logisticsId = stubHomeCreateSuccess("602099014126");
+        shipmentService.createShipment(orderNo, 1, customer.getId(), null, new HomeParcel(PackageSize.SIZE_60, "100"));
+
+        notify(logisticsId, 3001, "轉運中(即集貨)", daysLater(1));
+        assertThat(status(orderNo)).isEqualTo(OrderStatus.SHIPPED);
+        notify(logisticsId, 3006, "配送中", daysLater(2)); // 其他代碼只更新物流單
+        assertThat(status(orderNo)).isEqualTo(OrderStatus.SHIPPED);
+        assertThat(shipmentService.findShipment(orderNo).orElseThrow().statusCode()).isEqualTo(3006);
+
+        notify(logisticsId, 3003, "配完", daysLater(2));
+        AdminOrderDetailResponse detail = adminOrderService.get(orderNo);
+        assertThat(detail.order().status()).isEqualTo(OrderStatus.DELIVERED);
+        assertThat(detail.histories().getLast().note()).isEqualTo("物流：配完（3003）");
+        // 貨到付款要等「完成」才標記已收款（N 天後自動完成，或家人手動按完成）
+        assertThat(detail.order().paymentStatus()).isNotEqualTo(PaymentStatus.PAID);
+
+        String returned = processingHomeOrder("台北市中正區重慶南路一段122號");
+        String returnedId = stubHomeCreateSuccess("602099014127");
+        shipmentService.createShipment(returned, 1, customer.getId(), null, new HomeParcel(PackageSize.SIZE_60, "100"));
+        notify(returnedId, 5005, "代收退貨", daysLater(3));
+        assertThat(status(returned)).isEqualTo(OrderStatus.RETURNED);
     }
 
     @Test
@@ -343,6 +427,40 @@ class ShipmentIntegrationTest {
                 null)).orderNo();
         adminOrderService.confirm(orderNo, 0, customer.getId(), null);
         return orderNo;
+    }
+
+    /** 宅配、貨到付款、家人已確認（版本 1） */
+    private String processingHomeOrder(String address) {
+        String orderNo = orderService.createOrder(customer.getId(), new CreateOrderRequest(
+                List.of(new CreateOrderRequest.Item(product.getId(), 1)), ShippingMethodCode.HOME_DELIVERY,
+                "陳小美", "0922333444", address, null, null, null, null)).orderNo();
+        adminOrderService.confirm(orderNo, 0, customer.getId(), null);
+        return orderNo;
+    }
+
+    /** 假的綠界：黑貓宅配建立成功（欄位和綠界測試環境實際回傳的一樣） */
+    private String stubHomeCreateSuccess(String bookingNote) {
+        Map<String, String> response = new HashMap<>();
+        response.put("AllPayLogisticsID", String.valueOf(logisticsSeq++));
+        response.put("BookingNote", bookingNote);
+        response.put("CVSPaymentNo", "");
+        response.put("CVSValidationNo", "");
+        response.put("GoodsAmount", "320");
+        response.put("LogisticsSubType", "TCAT");
+        response.put("LogisticsType", "HOME");
+        response.put("MerchantID", MERCHANT_ID);
+        response.put("MerchantTradeNo", "X");
+        response.put("ReceiverAddress", "台北市中正區重慶南路一段122號");
+        response.put("ReceiverCellPhone", "0922333444");
+        response.put("ReceiverEmail", "");
+        response.put("ReceiverName", "陳小美");
+        response.put("ReceiverPhone", "");
+        response.put("RtnCode", "300");
+        response.put("RtnMsg", "訂單處理中(綠界已收到訂單資料)");
+        response.put("UpdateStatusDate", "2026/12/23 00:42:20");
+        response.put("CheckMacValue", EcpayCheckMacValue.compute(response, HASH_KEY, HASH_IV, Algorithm.MD5));
+        when(gateway.post(eq("/Express/Create"), anyMap())).thenReturn("1|" + join(response));
+        return response.get("AllPayLogisticsID");
     }
 
     /** 假的綠界：建立物流單成功（格式和簽章都和測試環境實際回傳的一樣） */

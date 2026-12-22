@@ -131,6 +131,6 @@ class CvsMapServiceTest {
 
     private static CvsMapService service(boolean enabled, boolean c2c) {
         return new CvsMapService(new EcpayLogisticsProperties(enabled, "2000933", null, null, c2c, API_URL + "/",
-                "https://shop.example.com/", null, null));
+                "https://shop.example.com/", null, null, null, null));
     }
 }

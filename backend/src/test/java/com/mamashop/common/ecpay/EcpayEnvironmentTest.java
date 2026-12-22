@@ -66,6 +66,6 @@ class EcpayEnvironmentTest {
     }
 
     private static EcpayLogisticsProperties logistics(String url, String merchantId, String hashKey) {
-        return new EcpayLogisticsProperties(true, merchantId, hashKey, "iv", true, url, SITE, null, null);
+        return new EcpayLogisticsProperties(true, merchantId, hashKey, "iv", true, url, SITE, null, null, null, null);
     }
 }

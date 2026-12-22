@@ -66,8 +66,10 @@ public enum ErrorCode {
     CVS_MAP_UNAVAILABLE(HttpStatus.CONFLICT, "目前無法使用超商電子地圖，請手動填寫門市"),
     CVS_BRAND_UNAVAILABLE(HttpStatus.CONFLICT, "OK 超商店到店已停止服務，請選擇其他超商"),
     SHIPMENT_UNAVAILABLE(HttpStatus.CONFLICT, "還沒設定綠界物流（金鑰或寄件人），請手動填寫物流單號出貨"),
-    SHIPMENT_NOT_ALLOWED(HttpStatus.CONFLICT, "只有「備貨中」的超商取貨訂單可以建立物流單"),
-    SHIPMENT_AMOUNT_INVALID(HttpStatus.CONFLICT, "超商取貨的金額需為 1～20,000 元的整數，請改用手動出貨"),
+    SHIPMENT_NOT_ALLOWED(HttpStatus.CONFLICT, "只有「備貨中」的訂單可以建立物流單"),
+    SHIPMENT_AMOUNT_INVALID(HttpStatus.CONFLICT, "綠界物流的金額需為 1～20,000 元的整數，請改用手動出貨"),
+    HOME_SHIPMENT_UNAVAILABLE(HttpStatus.CONFLICT, "還沒設定黑貓宅配的寄件地址，請手動填寫物流單號出貨"),
+    HOME_SHIPMENT_ADDRESS_INVALID(HttpStatus.CONFLICT, "收件地址需為 7～60 字的完整地址，請和顧客確認後改用手動出貨"),
     SHIPMENT_CREATE_FAILED(HttpStatus.BAD_GATEWAY, "綠界建立物流單失敗"),
     SHIPMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "這筆訂單還沒有物流單");
 

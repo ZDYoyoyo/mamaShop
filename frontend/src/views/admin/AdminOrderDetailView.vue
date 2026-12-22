@@ -9,7 +9,7 @@
  * 綠界物流單（P03，超商取貨）：有設定綠界物流時，「備貨中」的訂單可以「建立物流單並出貨」，
  * 之後顯示寄件代碼、最新物流狀態、列印寄件單。到店／取件／未取件由綠界通知自動更新訂單。
  */
-import { computed, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
@@ -69,19 +69,41 @@ watch(() => props.orderNo, load, { immediate: true })
 
 // ===== 綠界物流單（P03） =====
 
-/** 後端有設定綠界物流（金鑰、寄件人）才能建立物流單；查不到就當作沒有 */
+/**
+ * 後端有設定綠界物流（金鑰、寄件人）才能建立物流單；查不到就當作沒有。
+ * 黑貓宅配另外要有寄件地址（homeShipmentEnabled）
+ */
 const shipmentEnabled = ref(false)
+const homeShipmentEnabled = ref(false)
 getLogisticsOptions()
-  .then((options) => (shipmentEnabled.value = options.shipmentEnabled))
+  .then((options) => {
+    shipmentEnabled.value = options.shipmentEnabled
+    homeShipmentEnabled.value = Boolean(options.homeShipmentEnabled)
+  })
   .catch(() => {})
 
 /** 後端的 ShipmentResponse（還沒建立是 null） */
 const shipment = ref(null)
 const isCvs = computed(() => order.value?.shippingMethod === 'CVS_PICKUP')
-const canCreateShipment = computed(() => shipmentEnabled.value && isCvs.value && order.value.status === 'PROCESSING')
+const isHome = computed(() => order.value?.shippingMethod === 'HOME_DELIVERY')
+const canCreateShipment = computed(
+  () =>
+    order.value?.status === 'PROCESSING' &&
+    ((isCvs.value && shipmentEnabled.value) || (isHome.value && homeShipmentEnabled.value)),
+)
+
+/** 黑貓宅配建單：包裹尺寸（長＋寬＋高，決定運費）與收件人郵遞區號（訂單只有地址） */
+const PACKAGE_SIZES = [
+  { value: 'SIZE_60', label: '60 公分以下' },
+  { value: 'SIZE_90', label: '61～90 公分' },
+  { value: 'SIZE_120', label: '91～120 公分' },
+  { value: 'SIZE_150', label: '121～150 公分' },
+]
+const homeParcel = reactive({ packageSize: 'SIZE_60', receiverZipCode: '' })
+const zipValid = computed(() => /^\d{3}(\d{2,3})?$/.test(homeParcel.receiverZipCode.trim()))
 
 async function loadShipment() {
-  if (!isCvs.value) {
+  if (!isCvs.value && !isHome.value) {
     shipment.value = null
     return
   }
@@ -99,8 +121,10 @@ const creatingShipment = ref(false)
 async function onCreateShipment() {
   creatingShipment.value = true
   try {
-    detail.value = await createShipment(props.orderNo, { version: detail.value.version })
-    ElMessage.success(`已建立物流單，寄件代碼 ${order.value.trackingNo}`)
+    const body = { version: detail.value.version }
+    if (isHome.value) Object.assign(body, { packageSize: homeParcel.packageSize, receiverZipCode: homeParcel.receiverZipCode.trim() })
+    detail.value = await createShipment(props.orderNo, body)
+    ElMessage.success(`已建立物流單，${isHome.value ? '託運單號' : '寄件代碼'} ${order.value.trackingNo}`)
   } catch (e) {
     if (e.status === 409 && e.code === 'CONFLICT') await onStale(e.message)
     // 例如綠界拒絕（收件人姓名格式不符）：顯示綠界的原因
@@ -195,10 +219,17 @@ function operatorText(history) {
       </el-button>
     </section>
 
-    <!-- 綠界物流單（P03）：超商取貨 -->
+    <!-- 綠界物流單（P03）：超商取貨、黑貓宅配 -->
     <section v-if="canCreateShipment || shipment" class="card shipment">
       <h2>綠界物流單</h2>
-      <template v-if="shipment">
+      <template v-if="shipment && shipment.bookingNote">
+        <p class="codes">黑貓託運單號 <strong>{{ shipment.bookingNote }}</strong></p>
+        <p class="muted">列印託運單貼在包裹上，交給黑貓司機或拿到黑貓營業所寄件</p>
+        <p>物流狀態：{{ shipment.statusMessage }}<span class="muted">（{{ formatDateTime(shipment.statusUpdatedAt) }}）</span></p>
+        <p class="muted">綠界物流編號 {{ shipment.logisticsId }}　送達、退回會自動更新訂單</p>
+        <el-button :loading="printing" class="print" @click="onPrintLabel">列印託運單</el-button>
+      </template>
+      <template v-else-if="shipment">
         <p class="codes">
           寄件代碼 <strong>{{ shipment.paymentNo }}</strong>
           <template v-if="shipment.validationNo">　驗證碼 <strong>{{ shipment.validationNo }}</strong></template>
@@ -210,11 +241,30 @@ function operatorText(history) {
         <p class="muted">綠界物流編號 {{ shipment.logisticsId }}　到店、取件、未取件會自動更新訂單</p>
         <el-button :loading="printing" class="print" @click="onPrintLabel">列印寄件單</el-button>
       </template>
+      <template v-else-if="isHome">
+        <p class="muted">
+          向綠界建立黑貓宅急便物流單，取得託運單號後訂單改成「已出貨」並通知顧客。
+          {{ order.paymentMethod === 'COD' ? '黑貓會在送達時代收貨款。' : '' }}之後送達、退回會自動更新訂單。
+        </p>
+        <el-form label-position="top" class="home-parcel" @submit.prevent>
+          <el-form-item label="包裹尺寸（長＋寬＋高）">
+            <el-select v-model="homeParcel.packageSize" class="size-select">
+              <el-option v-for="s in PACKAGE_SIZES" :key="s.value" :value="s.value" :label="s.label" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="收件人郵遞區號" :error="homeParcel.receiverZipCode && !zipValid ? '請輸入 3、5 或 6 碼數字' : ''">
+            <el-input v-model="homeParcel.receiverZipCode" maxlength="6" inputmode="numeric" placeholder="例如 100" class="zip-input" />
+            <a href="https://www.post.gov.tw/post/internet/Postal/index.jsp?ID=208" target="_blank" rel="noopener noreferrer" class="zip-link">查郵遞區號</a>
+          </el-form-item>
+        </el-form>
+      </template>
       <template v-else>
         <p class="muted">
           向綠界建立{{ cvsBrandLabel(order.cvsBrand) }}店到店物流單，取得寄件代碼後訂單改成「已出貨」並通知顧客。
           之後到店、取件、未取件會自動更新訂單。
         </p>
+      </template>
+      <template v-if="!shipment">
         <el-popconfirm
           title="確定要建立物流單並出貨嗎？"
           confirm-button-text="建立"
@@ -223,7 +273,15 @@ function operatorText(history) {
           @confirm="onCreateShipment"
         >
           <template #reference>
-            <el-button type="primary" size="large" :loading="creatingShipment" class="create-shipment">建立物流單並出貨</el-button>
+            <el-button
+              type="primary"
+              size="large"
+              :loading="creatingShipment"
+              :disabled="isHome && !zipValid"
+              class="create-shipment"
+            >
+              {{ isHome ? '建立黑貓物流單並出貨' : '建立物流單並出貨' }}
+            </el-button>
           </template>
         </el-popconfirm>
       </template>
@@ -415,6 +473,15 @@ p {
 
 .shipment p {
   margin: 4px 0;
+}
+
+.home-parcel .size-select {
+  width: 180px;
+}
+
+.home-parcel .zip-input {
+  width: 120px;
+  margin-right: 12px;
 }
 
 .shipment .el-button {

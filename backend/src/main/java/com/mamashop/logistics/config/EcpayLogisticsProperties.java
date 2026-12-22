@@ -24,12 +24,17 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param siteUrl         網站網址，組出地圖回傳與狀態通知的網址
  * @param senderName      寄件人姓名（印在寄件單上，退貨會退給這個人）
  * @param senderCellPhone 寄件人手機
+ * @param senderZipCode   寄件人郵遞區號（黑貓宅配用，3 碼或 3+2／3+3 碼）
+ * @param senderAddress   寄件地址（黑貓宅配用，退件會退回這裡；黑貓也依這個地址判斷同縣市或外縣市）
  */
 @ConfigurationProperties(prefix = "app.logistics.ecpay")
 public record EcpayLogisticsProperties(boolean enabled, String merchantId, String hashKey, String hashIv, boolean c2c,
-                                       String apiUrl, String siteUrl, String senderName, String senderCellPhone) {
+                                       String apiUrl, String siteUrl, String senderName, String senderCellPhone,
+                                       String senderZipCode, String senderAddress) {
 
     private static final Pattern CELL_PHONE = Pattern.compile("^09\\d{8}$");
+    /** 郵遞區號：3 碼、3+2 碼或 3+3 碼（綠界欄位最長 6 碼） */
+    public static final Pattern ZIP_CODE = Pattern.compile("^\\d{3}(\\d{2,3})?$");
 
     public EcpayLogisticsProperties {
         if (enabled && (isBlank(merchantId) || isBlank(apiUrl) || isBlank(siteUrl))) {
@@ -46,6 +51,12 @@ public record EcpayLogisticsProperties(boolean enabled, String merchantId, Strin
         if (!isBlank(senderCellPhone) && !CELL_PHONE.matcher(senderCellPhone).matches()) {
             throw new IllegalStateException("ECPAY_LOGISTICS_SENDER_CELL_PHONE 需為 09 開頭的 10 碼手機號碼");
         }
+        if (!isBlank(senderZipCode) && !ZIP_CODE.matcher(senderZipCode).matches()) {
+            throw new IllegalStateException("ECPAY_LOGISTICS_SENDER_ZIP_CODE 需為 3、5 或 6 碼數字的郵遞區號");
+        }
+        if (!isBlank(senderAddress) && !HomeAddressRule.isValid(senderAddress)) {
+            throw new IllegalStateException("ECPAY_LOGISTICS_SENDER_ADDRESS 需為 7～60 字的完整地址");
+        }
         apiUrl = stripTrailingSlash(apiUrl);
         siteUrl = stripTrailingSlash(siteUrl);
     }
@@ -58,6 +69,11 @@ public record EcpayLogisticsProperties(boolean enabled, String merchantId, Strin
     /** 能不能建立物流單（P03）：除了地圖用的商店代號，還要有簽章用的金鑰與寄件人 */
     public boolean shipmentEnabled() {
         return enabled && !isBlank(hashKey) && !isBlank(hashIv) && !isBlank(senderName) && !isBlank(senderCellPhone);
+    }
+
+    /** 黑貓宅配能不能建立物流單：除了超商用的設定，還要寄件人的郵遞區號與地址 */
+    public boolean homeShipmentEnabled() {
+        return shipmentEnabled() && !isBlank(senderZipCode) && !isBlank(senderAddress);
     }
 
     private static boolean isBlank(String value) {

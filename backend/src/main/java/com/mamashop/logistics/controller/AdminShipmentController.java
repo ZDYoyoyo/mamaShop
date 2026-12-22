@@ -2,10 +2,10 @@ package com.mamashop.logistics.controller;
 
 import com.mamashop.common.config.OpenApiConfig;
 import com.mamashop.common.response.ApiResponse;
+import com.mamashop.logistics.dto.CreateShipmentRequest;
 import com.mamashop.logistics.dto.LabelFormResponse;
 import com.mamashop.logistics.dto.ShipmentResponse;
 import com.mamashop.logistics.service.ShipmentService;
-import com.mamashop.order.dto.AdminOrderActionRequest;
 import com.mamashop.order.dto.AdminOrderDetailResponse;
 import com.mamashop.security.AuthUser;
 import io.swagger.v3.oas.annotations.Operation;
@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /** 後台：綠界物流單（P03）。/api/admin/** 只有管理員能用（SecurityConfig） */
-@Tag(name = "後台物流單", description = "超商取貨訂單建立綠界物流單、列印寄件單")
+@Tag(name = "後台物流單", description = "超商取貨、黑貓宅配訂單建立綠界物流單、列印寄件單／託運單")
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 @Validated
 @RestController
@@ -43,13 +43,17 @@ public class AdminShipmentController {
         return ApiResponse.ok(shipmentService.findShipment(orderNo).orElse(null));
     }
 
-    /** 建立物流單並出貨：{"version": 1, "note": "..."}，回傳更新後的訂單（已出貨） */
-    @Operation(summary = "建立綠界物流單並出貨（備貨中的超商取貨訂單）")
+    /**
+     * 建立物流單並出貨，回傳更新後的訂單（已出貨）。
+     * 超商取貨：{"version": 1, "note": "..."}；黑貓宅配另外帶 packageSize（SIZE_60…SIZE_150）與 receiverZipCode
+     */
+    @Operation(summary = "建立綠界物流單並出貨（備貨中的超商取貨或宅配訂單）")
     @PostMapping
     public ApiResponse<AdminOrderDetailResponse> create(@AuthenticationPrincipal AuthUser admin,
                                                         @PathVariable @Size(max = 32) String orderNo,
-                                                        @Valid @RequestBody AdminOrderActionRequest request) {
-        return ApiResponse.ok(shipmentService.createShipment(orderNo, request.version(), admin.id(), request.note()));
+                                                        @Valid @RequestBody CreateShipmentRequest request) {
+        return ApiResponse.ok(shipmentService.createShipment(orderNo, request.version(), admin.id(), request.note(),
+                request.homeParcel()));
     }
 
     /** 列印寄件單：回傳要 POST 到綠界的表單 */

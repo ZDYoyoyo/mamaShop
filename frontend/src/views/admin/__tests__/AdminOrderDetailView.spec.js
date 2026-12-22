@@ -214,7 +214,7 @@ describe('AdminOrderDetailView 綠界物流單（P03）', () => {
     expect(openShipmentLabel).toHaveBeenCalledWith('M1')
   })
 
-  it('沒設定綠界物流、宅配訂單：不顯示物流單區塊', async () => {
+  it('沒設定綠界物流、或宅配沒設定寄件地址：不顯示物流單區塊', async () => {
     vi.mocked(getLogisticsOptions).mockResolvedValue({ cvsMapEnabled: true, shipmentEnabled: false })
     vi.mocked(getAdminOrder).mockResolvedValue(cvsOrder())
     let wrapper = await mountDetail()
@@ -222,11 +222,35 @@ describe('AdminOrderDetailView 綠界物流單（P03）', () => {
 
     document.body.innerHTML = ''
     vi.mocked(getShipment).mockClear()
-    vi.mocked(getLogisticsOptions).mockResolvedValue({ cvsMapEnabled: true, shipmentEnabled: true })
+    vi.mocked(getLogisticsOptions).mockResolvedValue({ cvsMapEnabled: true, shipmentEnabled: true, homeShipmentEnabled: false })
     vi.mocked(getAdminOrder).mockResolvedValue(detail({ status: 'PROCESSING' }, 1))
     wrapper = await mountDetail()
     expect(wrapper.find('.shipment').exists()).toBe(false)
-    expect(getShipment).not.toHaveBeenCalled()
+  })
+
+  it('備貨中的宅配訂單：填尺寸與郵遞區號，建立黑貓物流單並出貨', async () => {
+    vi.mocked(getLogisticsOptions).mockResolvedValue({ cvsMapEnabled: true, shipmentEnabled: true, homeShipmentEnabled: true })
+    vi.mocked(getAdminOrder).mockResolvedValue(detail({ status: 'PROCESSING' }, 1))
+    vi.mocked(createShipment).mockResolvedValue(detail({ status: 'SHIPPED', trackingNo: '602099014126' }, 2))
+    const wrapper = await mountDetail()
+
+    expect(wrapper.find('.shipment').text()).toContain('黑貓會在送達時代收貨款')
+    // 郵遞區號沒填：不能建立
+    expect(wrapper.find('button.create-shipment').attributes('disabled')).toBeDefined()
+    await wrapper.find('.zip-input input').setValue('100')
+    await settle()
+    expect(wrapper.find('button.create-shipment').text()).toBe('建立黑貓物流單並出貨')
+    vi.mocked(getShipment).mockResolvedValue({
+      logisticsId: '3933596', logisticsSubType: 'TCAT', paymentNo: null, validationNo: null, bookingNote: '602099014126',
+      statusCode: 300, statusMessage: '訂單處理中(綠界已收到訂單資料)', statusUpdatedAt: '2026-12-23T07:18:11Z', createdAt: '2026-12-23T07:18:11Z',
+    })
+
+    await confirmPopconfirm(wrapper)
+
+    expect(createShipment).toHaveBeenCalledWith('M1', { version: 1, packageSize: 'SIZE_60', receiverZipCode: '100' })
+    await vi.waitFor(() => expect(wrapper.find('.shipment').text()).toContain('黑貓託運單號 602099014126'))
+    expect(wrapper.find('.shipment button.print').text()).toBe('列印託運單')
+    expect(document.body.textContent).toContain('已建立物流單，託運單號 602099014126')
   })
 })
 

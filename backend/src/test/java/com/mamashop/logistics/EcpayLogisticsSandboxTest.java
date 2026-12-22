@@ -23,7 +23,7 @@ class EcpayLogisticsSandboxTest {
 
     private final EcpayLogisticsProperties properties = new EcpayLogisticsProperties(true, "2000933",
             "XBERn1YOvpM9nfZc", "h1ONHk4P4yqbl5LK", true, "https://logistics-stage.ecpay.com.tw",
-            "https://shop.example.com", "王媽媽", "0911222333");
+            "https://shop.example.com", "王媽媽", "0911222333", "832", "高雄市林園區林園北路100號");
     private final EcpayLogisticsGateway gateway = new EcpayLogisticsGateway(properties);
 
     @Test

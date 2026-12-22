@@ -8,6 +8,8 @@ public enum LogisticsEvent {
     DROPPED_OFF,
     /** 包裹已送達取件門市（包含重新配達） */
     ARRIVED,
+    /** 宅配：包裹已送到收件人手上（黑貓「配完」）。之後照宅配的規則 N 天後自動完成 */
+    DELIVERED,
     /** 顧客已取件 */
     PICKED_UP,
     /** 顧客 7 天未取件，包裹退回中 */

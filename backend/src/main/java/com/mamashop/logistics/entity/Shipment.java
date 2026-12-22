@@ -42,6 +42,10 @@ public class Shipment {
     @Column(name = "cvs_validation_no", length = 10)
     private String cvsValidationNo;
 
+    /** 黑貓託運單號（宅配才有） */
+    @Column(name = "booking_note", length = 50, updatable = false)
+    private String bookingNote;
+
     @Column(name = "status_code", nullable = false)
     private int statusCode;
 
@@ -72,14 +76,32 @@ public class Shipment {
         this.cvsValidationNo = cvsValidationNo;
     }
 
+    /** 黑貓宅配的物流單：沒有寄件代碼，改用託運單號 */
+    public static Shipment home(Order order, String merchantTradeNo, String logisticsId, String logisticsSubType,
+                                String bookingNote) {
+        Shipment shipment = new Shipment(order, merchantTradeNo, logisticsId, logisticsSubType, null, null);
+        shipment.bookingNote = bookingNote;
+        return shipment;
+    }
+
+    public boolean isHome() {
+        return bookingNote != null;
+    }
+
     public void updateStatus(int code, String message, Instant at) {
         this.statusCode = code;
         this.statusMessage = message;
         this.statusUpdatedAt = at;
     }
 
-    /** 寄件代碼：7-ELEVEN 是「寄件代碼＋驗證碼」，其他家只有寄件代碼。也當作顧客看到的物流單號 */
+    /**
+     * 顧客看到的物流單號。宅配：黑貓託運單號；
+     * 超商：寄件代碼（7-ELEVEN 是「寄件代碼＋驗證碼」，其他家只有寄件代碼）
+     */
     public String trackingNo() {
+        if (bookingNote != null) {
+            return bookingNote;
+        }
         return cvsValidationNo == null || cvsValidationNo.isEmpty() ? cvsPaymentNo : cvsPaymentNo + cvsValidationNo;
     }
 
@@ -109,6 +131,10 @@ public class Shipment {
 
     public String getCvsValidationNo() {
         return cvsValidationNo;
+    }
+
+    public String getBookingNote() {
+        return bookingNote;
     }
 
     public int getStatusCode() {

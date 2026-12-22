@@ -52,7 +52,8 @@ public class CvsMapService {
     }
 
     public LogisticsOptionsResponse options() {
-        return new LogisticsOptionsResponse(properties.enabled(), properties.shipmentEnabled());
+        return new LogisticsOptionsResponse(properties.enabled(), properties.shipmentEnabled(),
+                properties.homeShipmentEnabled());
     }
 
     /**
