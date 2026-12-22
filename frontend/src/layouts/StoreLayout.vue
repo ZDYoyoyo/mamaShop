@@ -18,8 +18,9 @@ const cart = useCartStore()
 const route = useRoute()
 const router = useRouter()
 
-// 頁尾的 LINE 按鈕要用商店資訊（整個網站只會查一次，見 stores/shop.js）
-useShopStore().load()
+// 頁尾的 LINE 按鈕、聯絡 Email 要用商店資訊（整個網站只會查一次，見 stores/shop.js）
+const shop = useShopStore()
+shop.load()
 
 function logout() {
   auth.logout()
@@ -70,6 +71,11 @@ function logout() {
   <!-- 頁尾：每一頁都看得到購物須知與隱私權政策的連結 -->
   <footer class="site-footer">
     <div class="footer-line"><LineContactButton /></div>
+    <!-- 聯絡 Email（主機 deploy/.env 的 SHOP_CONTACT_EMAIL，沒設定就不顯示）。
+         綠界審核要求販售網站標示和賣家資料相同的 Email 或電話，放頁尾可以 -->
+    <p v-if="shop.info.contactEmail" class="footer-contact">
+      聯絡我們：<a :href="`mailto:${shop.info.contactEmail}`">{{ shop.info.contactEmail }}</a>
+    </p>
     <RouterLink :to="{ name: 'terms' }">購物須知與退換貨</RouterLink>
     <RouterLink :to="{ name: 'privacy' }">隱私權政策</RouterLink>
   </footer>
@@ -96,6 +102,17 @@ function logout() {
 
 .footer-line {
   margin-bottom: 8px;
+}
+
+.footer-contact {
+  margin: 0 0 4px;
+  color: var(--color-muted);
+  /* Email 很長時可以換行，不撐開手機畫面 */
+  overflow-wrap: anywhere;
+}
+
+.footer-contact a {
+  color: inherit;
 }
 
 .site-footer > a {

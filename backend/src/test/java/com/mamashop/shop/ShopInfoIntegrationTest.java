@@ -32,7 +32,7 @@ class ShopInfoIntegrationTest {
         void returnsConfiguredValues_trimmed_andComplete() throws Exception {
             mockMvc.perform(get("/api/shop-info"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.name").value("達玲手作"))
+                    .andExpect(jsonPath("$.data.name").value("達玲幸福手作"))
                     .andExpect(jsonPath("$.data.operator").value("王大明"))
                     .andExpect(jsonPath("$.data.contactEmail").value("service@example.com"))
                     .andExpect(jsonPath("$.data.phone").value("0900000000"))

@@ -21,7 +21,7 @@ describe('shop store', () => {
 
     expect(getShopInfo).toHaveBeenCalledTimes(1)
     expect(shop.info.operator).toBe('王大明')
-    expect(shop.info.name).toBe('達玲手作') // 沒回傳的欄位用預設值
+    expect(shop.info.name).toBe('達玲幸福手作') // 沒回傳的欄位用預設值
   })
 
   it('查詢失敗：保持空白（complete=false），下次 load() 會再試', async () => {

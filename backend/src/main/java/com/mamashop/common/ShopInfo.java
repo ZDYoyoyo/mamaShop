@@ -9,7 +9,7 @@ package com.mamashop.common;
 public final class ShopInfo {
 
     /** 店名。綠界物流的商品名稱不能有特殊符號（例如 ^ ' ` ! @ # % & * + \ " < > | _ [ ]），改名時注意 */
-    public static final String NAME = "達玲手作";
+    public static final String NAME = "達玲幸福手作";
 
     private ShopInfo() {
     }
