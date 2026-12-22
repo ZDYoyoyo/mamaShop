@@ -161,6 +161,27 @@ class OrderServiceTest {
     }
 
     @Test
+    void createOrder_cod_whenDisabled_isRejectedBeforeTouchingStock() {
+        // 主機設定 COD_ENABLED=false：前端不顯示，直接呼叫 API 也要擋
+        ReflectionTestUtils.setField(orderService, "codEnabled", false);
+
+        assertThatThrownBy(() -> orderService.createOrder(USER_ID, homeDelivery(item(1L, 1))))
+                .extracting("errorCode").isEqualTo(ErrorCode.COD_UNAVAILABLE);
+        verifyNoInteractions(orderStockService);
+    }
+
+    @Test
+    void createOrder_online_whenCodDisabled_isAccepted() {
+        ReflectionTestUtils.setField(orderService, "codEnabled", false);
+        ReflectionTestUtils.setField(orderService, "onlinePaymentEnabled", true);
+        stubHappyPath(product(1L, "帆布包", "890.00"));
+
+        OrderDetailResponse result = orderService.createOrder(USER_ID, online(homeDelivery(item(1L, 1))));
+
+        assertThat(result.paymentMethod()).isEqualTo(PaymentMethod.ONLINE);
+    }
+
+    @Test
     void createOrder_online_withCents_isRejected() {
         // 綠界只收整數金額
         ReflectionTestUtils.setField(orderService, "onlinePaymentEnabled", true);

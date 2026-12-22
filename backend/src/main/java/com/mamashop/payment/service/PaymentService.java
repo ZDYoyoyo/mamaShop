@@ -33,6 +33,7 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -85,6 +86,10 @@ public class PaymentService {
     private final OrderTimeoutProperties timeoutProperties;
     private final Clock clock;
 
+    /** 貨到付款有沒有開（結帳頁用，見 OrderService 的同名欄位；初始值 true 給單元測試） */
+    @Value("${app.payment.cod-enabled:true}")
+    private boolean codEnabled = true;
+
     @Autowired
     public PaymentService(OrderRepository orderRepository, PaymentRepository paymentRepository,
                           AdminOrderService adminOrderService, EcpayProperties ecpay,
@@ -105,7 +110,7 @@ public class PaymentService {
     }
 
     public PaymentOptionsResponse options() {
-        return new PaymentOptionsResponse(ecpay.enabled(), timeoutProperties.paymentTimeout().toMinutes());
+        return new PaymentOptionsResponse(ecpay.enabled(), codEnabled, timeoutProperties.paymentTimeout().toMinutes());
     }
 
     /**

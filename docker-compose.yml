@@ -102,6 +102,8 @@ services:
       MAIL_HOST: mailpit
       MAIL_PORT: 1025
       SITE_URL: ${SITE_URL:-http://localhost:5173}
+      # 貨到付款：false = 只收線上付款
+      COD_ENABLED: ${COD_ENABLED:-true}
       # 線上付款（P01）：本機用綠界的測試商店（.env.example）
       ECPAY_ENABLED: ${ECPAY_ENABLED:-false}
       ECPAY_MERCHANT_ID: ${ECPAY_MERCHANT_ID:-}

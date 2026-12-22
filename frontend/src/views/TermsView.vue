@@ -4,7 +4,7 @@
  *
  * - 經營者資訊從 /api/shop-info 取得（主機的 deploy/.env），沒填完時顯示「暫定版本」的提醒
  * - 運費讀後台「運費」設定（/api/shipping-methods），後台改了這裡跟著變，不會兩邊不一致
- * - 線上付款有開（/api/payments/options）才列出信用卡付款
+ * - 線上付款有開（/api/payments/options）才列出信用卡付款；貨到付款關閉（codEnabled: false）就不列貨到付款
  *
  * 規則由店家決定（2026-12-06）：成品 1～3 天出貨、客製化依需求；7 天猶豫期退貨運費由本店負擔；
  * 客製化商品不適用猶豫期（結帳時要勾選同意）；瑕疵換新或退款、來回運費本店負擔；
@@ -25,7 +25,9 @@ import LineContactButton from '@/components/LineContactButton.vue'
 const shopStore = useShopStore()
 const { info } = storeToRefs(shopStore)
 const shippingMethods = ref([])
-const paymentOptions = ref({ onlinePaymentEnabled: false, paymentTimeoutMinutes: 30 })
+const paymentOptions = ref({ onlinePaymentEnabled: false, codEnabled: true, paymentTimeoutMinutes: 30 })
+/** 舊版後端沒有 codEnabled 欄位：當作有開 */
+const codEnabled = computed(() => paymentOptions.value.codEnabled !== false)
 
 /** 沒填的欄位顯示「待補」，不要整行消失（讓人看得出來還沒填） */
 const shown = computed(() => {
@@ -78,7 +80,7 @@ onMounted(async () => {
 
     <h2>二、付款方式</h2>
     <ul>
-      <li><strong>貨到付款</strong>：宅配於收貨時付款；超商取貨於取件時付款。</li>
+      <li v-if="codEnabled"><strong>貨到付款</strong>：宅配於收貨時付款；超商取貨於取件時付款。</li>
       <li v-if="paymentOptions.onlinePaymentEnabled">
         <strong>信用卡線上付款</strong>：於綠界科技的付款頁完成，信用卡號不會經過、也不會儲存在本網站。
         請於下單後 {{ paymentOptions.paymentTimeoutMinutes }} 分鐘內完成付款，逾時訂單會自動取消。
@@ -121,7 +123,7 @@ onMounted(async () => {
     <h2>八、退款方式</h2>
     <ul>
       <li v-if="paymentOptions.onlinePaymentEnabled"><strong>信用卡付款</strong>：透過綠界科技刷退至原付款的信用卡，實際入帳時間依發卡銀行作業而定。</li>
-      <li>
+      <li v-if="codEnabled">
         <strong>貨到付款</strong>：收到並確認退回的商品後，以匯款方式退款。
         為了防止詐騙，<strong>只匯入訂單收件人本人名下的帳戶</strong>，戶名與收件人不符恕無法退款，也不接受退至其他人的帳戶。
       </li>

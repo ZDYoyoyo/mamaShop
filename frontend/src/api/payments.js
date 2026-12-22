@@ -3,7 +3,7 @@ import { submitPostForm } from '@/utils/postForm'
 
 /** 線上付款 API（P01，綠界 ECPay） */
 
-/** 付款設定：{ onlinePaymentEnabled, paymentTimeoutMinutes }（不用登入） */
+/** 付款設定：{ onlinePaymentEnabled, codEnabled, paymentTimeoutMinutes }（不用登入） */
 export function getPaymentOptions() {
   return http.get('/payments/options')
 }

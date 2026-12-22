@@ -1983,3 +1983,19 @@ P 系列做完後整個專案檢查一次：PLAN 的完成狀況、後來的任�
 - 🔲 營業前到智慧財產局商標檢索確認「達玲幸福手作」沒有人在同類商品註冊
 - 測試：前端 vitest 全部通過（新增頁尾 Email 有／沒有設定兩個測試）、lint、build 通過；後端 `OrderEmailComposerTest` 通過。需要資料庫的後端測試（`ShopInfoIntegrationTest`、`OrderNotificationIntegrationTest`）本機這次拉不到 Docker 映像檔（Docker Hub 429），交給 CI
 
+
+---
+
+## 貨到付款開關（2026-12-22）
+
+- 主機 `deploy/.env` 的 `COD_ENABLED`（預設 `true`）。設成 `false`：
+  - 結帳頁不顯示貨到付款，預設選線上付款；購物須知頁不列貨到付款與匯款退款
+  - 後端 `OrderService.createOrder` 也拒絕貨到付款的新訂單（`COD_UNAVAILABLE`，409）：前端隱藏只是方便，有人可以直接呼叫 API
+  - `/api/payments/options` 多回傳 `codEnabled`；前端遇到沒有這個欄位的舊版後端當作有開
+- 改設定後要 `bash deploy/scripts/update.sh --force`（後端只在啟動時讀環境變數）
+- ℹ️ **已經成立的貨到付款訂單不受影響**：出貨、物流單代收貨款（`ShipmentService` 依訂單的付款方式判斷）照原本流程
+- ℹ️ **運送方式不受影響**：超商取貨照樣走綠界物流（電子地圖選門市、建立物流單），線上付款的訂單本來就不代收貨款；宅配沒有串綠界，照舊手動填物流單號
+- ⚠️ `COD_ENABLED=false` 又沒開線上付款（`ECPAY_ENABLED=false`）：結帳頁顯示「目前暫停接單」、不能送出。正式營業前要先換好綠界正式金鑰，再關貨到付款
+- ℹ️ 用 `@Value` 欄位注入、初始值寫 `true`（和 `onlinePaymentEnabled` 同樣的寫法）：`@InjectMocks` 的單元測試不經過 Spring，維持預設「開」
+- 🔲 刻意沒做：沒有做成後台可以切換的設定（要新增資料表與後台頁面）。目前改一次環境變數就好
+- 測試：`OrderServiceTest` 新增兩個（關閉時拒絕且不扣庫存、關閉時線上付款可以下單）；前端 `CheckoutView` 兩個（只剩線上付款、兩種都關暫停接單）、`TermsView` 一個。整合測試交給 CI（本機 Docker 這次啟動不了）

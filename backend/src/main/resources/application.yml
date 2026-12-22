@@ -142,6 +142,9 @@ app:
     # 從第一次失敗開始算，多久之後計數歸零（也就是最多鎖多久）
     window: ${LOGIN_LIMIT_WINDOW:15m}
   payment:
+    # 貨到付款（宅配貨到付款／超商取貨付款）。false：結帳頁不顯示，後端也拒絕貨到付款的新訂單，只收線上付款。
+    # 已經成立的貨到付款訂單不受影響，照原本流程出貨
+    cod-enabled: ${COD_ENABLED:true}
     # 線上付款（P01，綠界 ECPay）。沒開的話結帳頁只有貨到付款
     ecpay:
       enabled: ${ECPAY_ENABLED:false}

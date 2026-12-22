@@ -122,6 +122,8 @@ services:
       SHOP_LINE_URL: ${SHOP_LINE_URL:-}
       # 每位顧客最多幾筆待付款／待確認的訂單，預設 3
       ORDER_MAX_OPEN: ${ORDER_MAX_OPEN:-3}
+      # 貨到付款：false = 只收線上付款（已成立的貨到付款訂單不受影響）。沒設定 = 開
+      COD_ENABLED: ${COD_ENABLED:-true}
       # 線上付款（P01）。ECPAY_ENABLED 沒設定 = 只有貨到付款
       ECPAY_ENABLED: ${ECPAY_ENABLED:-false}
       ECPAY_MERCHANT_ID: ${ECPAY_MERCHANT_ID:-}
