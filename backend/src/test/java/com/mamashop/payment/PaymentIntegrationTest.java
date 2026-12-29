@@ -2,6 +2,11 @@ package com.mamashop.payment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -22,6 +27,9 @@ import com.mamashop.order.entity.PaymentStatus;
 import com.mamashop.order.service.AdminOrderService;
 import com.mamashop.order.service.OrderService;
 import com.mamashop.payment.dto.PaymentFormResponse;
+import com.mamashop.payment.service.EcpayPaymentGateway;
+import com.mamashop.payment.service.PaymentCheck;
+import com.mamashop.payment.service.PaymentQueryService;
 import com.mamashop.payment.service.PaymentService;
 import com.mamashop.product.entity.Product;
 import com.mamashop.product.entity.ProductStatus;
@@ -49,6 +57,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -71,6 +80,8 @@ class PaymentIntegrationTest {
     @Autowired private OrderService orderService;
     @Autowired private AdminOrderService adminOrderService;
     @Autowired private PaymentService paymentService;
+    @Autowired private PaymentQueryService paymentQueryService;
+    @MockitoBean private EcpayPaymentGateway paymentGateway;
     @Autowired private CategoryRepository categoryRepository;
     @Autowired private ProductRepository productRepository;
     @Autowired private UserRepository userRepository;
@@ -359,6 +370,74 @@ class PaymentIntegrationTest {
         assertThat(order(orderNo).histories()).filteredOn(h -> h.toStatus() == OrderStatus.PROCESSING).hasSize(1);
     }
 
+    // ===== 付款通知沒收到：逾時取消前向綠界查詢 =====
+
+    /** 主機停機、通知一直沒來，但顧客其實付款了：查詢查到已付款 → 和收到通知一樣進入備貨，之後晚到的通知只回 1|OK */
+    @Test
+    void notificationLost_queryFindsPaid_confirmsOrder_andLateNotificationIsIgnored() {
+        String orderNo = onlineOrder();
+        String tradeNo = paymentService.startPayment(customer.getId(), orderNo).fields().get("MerchantTradeNo");
+        queryAnswers("1", "850");
+
+        assertThat(paymentQueryService.checkPendingAttempts(orderNo)).isEqualTo(PaymentCheck.PAID);
+        assertThat(adminOrderService.autoCancelUnpaid(orderNo, "逾時")).isFalse();
+
+        AdminOrderDetailResponse detail = order(orderNo);
+        assertThat(detail.order().status()).isEqualTo(OrderStatus.PROCESSING);
+        assertThat(detail.order().paymentStatus()).isEqualTo(PaymentStatus.PAID);
+        assertThat(jdbc.queryForObject("SELECT result_message FROM payments WHERE merchant_trade_no = ?",
+                String.class, tradeNo)).contains("向綠界查詢確認已付款");
+        assertThat(stock()).isEqualTo(9);
+
+        notifyPaid(tradeNo, "850");
+        assertThat(order(orderNo).histories()).filteredOn(h -> h.toStatus() == OrderStatus.PROCESSING).hasSize(1);
+        // 訂單不是待付款了，不會再問綠界
+        assertThat(paymentQueryService.checkPendingAttempts(orderNo)).isEqualTo(PaymentCheck.NOT_PAID);
+        verify(paymentGateway, times(1)).post(anyString(), anyMap());
+    }
+
+    /** 查到的金額和建立交易時不同（不應該發生）：不記錄付款、也不能取消，交給人工 */
+    @Test
+    void queryFindsPaidWithDifferentAmount_isNeitherConfirmedNorCancelled() {
+        String orderNo = onlineOrder();
+        paymentService.startPayment(customer.getId(), orderNo);
+        queryAnswers("1", "1");
+
+        assertThat(paymentQueryService.checkPendingAttempts(orderNo)).isEqualTo(PaymentCheck.PAID);
+        assertThat(order(orderNo).order().status()).isEqualTo(OrderStatus.PENDING_PAYMENT);
+    }
+
+    @Test
+    void queryFindsUnpaid_orNoPaymentStarted_isNotPaid() {
+        String started = onlineOrder();
+        paymentService.startPayment(customer.getId(), started);
+        queryAnswers("10200095", "850");
+        assertThat(paymentQueryService.checkPendingAttempts(started)).isEqualTo(PaymentCheck.NOT_PAID);
+
+        // 沒按過「前往付款」：沒有付款紀錄，不用問綠界
+        String neverStarted = onlineOrder();
+        assertThat(paymentQueryService.checkPendingAttempts(neverStarted)).isEqualTo(PaymentCheck.NOT_PAID);
+        verify(paymentGateway, times(1)).post(anyString(), anyMap());
+    }
+
+    /** 查詢和付款通知「同一瞬間」處理同一筆付款（各 10 次）：訂單被鎖住，只會記一次「→ 備貨中」 */
+    @Test
+    void queryAndNotificationAtTheSameTime_areProcessedOnce() throws Exception {
+        queryAnswers("1", "850");
+        for (int round = 0; round < 10; round++) {
+            String orderNo = onlineOrder();
+            String tradeNo = paymentService.startPayment(customer.getId(), orderNo).fields().get("MerchantTradeNo");
+
+            runConcurrently(List.of(
+                    () -> paymentService.handleEcpayNotification(signed(paidParams(tradeNo, "850"))),
+                    () -> paymentQueryService.checkPendingAttempts(orderNo)));
+
+            AdminOrderDetailResponse detail = order(orderNo);
+            assertThat(detail.order().status()).isEqualTo(OrderStatus.PROCESSING);
+            assertThat(detail.histories()).filteredOn(h -> h.toStatus() == OrderStatus.PROCESSING).hasSize(1);
+        }
+    }
+
     // ===== helpers =====
 
     private String onlineOrder() {
@@ -400,6 +479,24 @@ class PaymentIntegrationTest {
         params.put("StoreID", "");
         params.put("CustomField1", "");
         return params;
+    }
+
+    /** 假的綠界查詢 API：回傳查詢的那筆交易、指定狀態與金額，檢查碼簽好（欄位照測試環境實際的回應） */
+    private void queryAnswers(String tradeStatus, String amount) {
+        when(paymentGateway.post(anyString(), anyMap())).thenAnswer(call -> {
+            Map<String, String> response = new HashMap<>();
+            response.put("MerchantID", "3002607");
+            response.put("MerchantTradeNo", call.<Map<String, String>>getArgument(1).get("MerchantTradeNo"));
+            response.put("TradeStatus", tradeStatus);
+            response.put("TradeAmt", amount);
+            response.put("TradeNo", "2512290000000001");
+            response.put("PaymentType", "Credit_CreditCard");
+            response.put("ItemName", "付款測試包 x 1#運費 x 1");
+            Map<String, String> signedResponse = signed(response);
+            StringBuilder body = new StringBuilder();
+            signedResponse.forEach((k, v) -> body.append(body.isEmpty() ? "" : "&").append(k).append('=').append(v));
+            return body.toString();
+        });
     }
 
     private static Map<String, String> signed(Map<String, String> params) {
