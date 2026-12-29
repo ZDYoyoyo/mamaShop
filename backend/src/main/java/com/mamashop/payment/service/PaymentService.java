@@ -214,8 +214,42 @@ public class PaymentService {
             return ECPAY_OK;
         }
 
-        payment.recordResult(PaymentAttemptStatus.PAID, providerTradeNo, params.get("PaymentType"),
-                resultCode, truncate(params.get("RtnMsg")), clock.instant());
+        markPaid(orderNo, payment, providerTradeNo, params.get("PaymentType"), resultCode,
+                truncate(params.get("RtnMsg")));
+        return ECPAY_OK;
+    }
+
+    /**
+     * 逾時取消前向綠界查詢，查到「已付款」（{@link PaymentQueryService}）：和收到付款通知一樣處理。
+     *
+     * <p>呼叫前查詢結果的檢查碼、商店代號、交易編號都已經驗證過。這裡和通知一樣<b>先鎖訂單</b>：
+     * 通知剛好同時進來時排隊，後到的看到付款紀錄已經是「已付款」就不再處理（只算一次）。
+     *
+     * @return 這次有記錄付款（false：已經處理過，或金額不符要人工確認）
+     */
+    @Transactional
+    public boolean confirmPaidByQuery(String merchantTradeNo, String providerTradeNo, String paymentType,
+                                      String tradeAmount) {
+        String orderNo = paymentRepository.findOrderNoByMerchantTradeNo(merchantTradeNo).orElseThrow();
+        orderRepository.findForUpdateByOrderNo(orderNo).orElseThrow();
+        Payment payment = paymentRepository.findByMerchantTradeNo(merchantTradeNo).orElseThrow();
+        if (payment.getStatus() == PaymentAttemptStatus.PAID) {
+            return false;
+        }
+        if (!toWholeDollars(payment.getAmount()).equals(tradeAmount)) {
+            log.error("向綠界查詢 {} 是已付款，但金額不符：應為 {}，實際 {}。請到綠界廠商後台確認", merchantTradeNo,
+                    payment.getAmount(), LogValues.safe(tradeAmount));
+            return false;
+        }
+        markPaid(orderNo, payment, providerTradeNo, paymentType, 1, "向綠界查詢確認已付款（沒收到付款通知）");
+        return true;
+    }
+
+    /** 付款成功（通知或查詢）：記錄付款紀錄、更新訂單。呼叫前要先鎖住訂單 */
+    private void markPaid(String orderNo, Payment payment, String providerTradeNo, String paymentType,
+                          Integer resultCode, String resultMessage) {
+        payment.recordResult(PaymentAttemptStatus.PAID, providerTradeNo, paymentType, resultCode, resultMessage,
+                clock.instant());
         OnlinePaymentOutcome outcome = adminOrderService.onlinePaymentReceived(orderNo, providerTradeNo);
         if (outcome == OnlinePaymentOutcome.CONFIRMED) {
             log.info("訂單 {} 線上付款成功（綠界 {}）", orderNo, providerTradeNo);
@@ -223,7 +257,6 @@ public class PaymentService {
             // 收到錢了但訂單不能出貨：要人工退款，用 ERROR 讓家人注意到
             log.error("訂單 {} 收到線上付款（綠界 {}）但需要退款：{}", orderNo, providerTradeNo, outcome);
         }
-        return ECPAY_OK;
     }
 
     /** 付款期限（下單時間＋N 分鐘）前 START_MARGIN 就不再開新的付款頁；期限太短（測試）時用三分之一 */
