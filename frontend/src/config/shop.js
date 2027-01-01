@@ -21,8 +21,13 @@ export const SHOP = {
    */
   testNotice: null,
   /**
-   * 瀏覽量統計（Cloudflare Web Analytics，見 src/analytics.js）：只在 host 這個網址載入，本機與預覽網址不統計。
+   * 正式站的網址（主機名稱）。瀏覽量統計（analytics.js）與來源統計（visits.js）只在這個網址執行，
+   * 本機開發、Vercel 預覽不統計，自己測試不會混進數字
+   */
+  productionHost: 'happydaling.com',
+  /**
+   * 瀏覽量統計（Cloudflare Web Analytics，見 src/analytics.js）。
    * token 是 Cloudflare 給的公開識別碼（本來就會出現在網頁裡），不是密碼。不想統計時改成 null
    */
-  analytics: { host: 'happydaling.com', token: 'a81d1ece7b084a1ebbb6f4df0d27d9d7' },
+  analytics: { token: 'a81d1ece7b084a1ebbb6f4df0d27d9d7' },
 }

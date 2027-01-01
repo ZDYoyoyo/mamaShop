@@ -20,6 +20,7 @@ describe('loadAnalytics（Cloudflare Web Analytics）', () => {
     const script = beacons()[0]
     expect(script.type).toBe('module')
     expect(JSON.parse(script.getAttribute('data-cf-beacon'))).toEqual({ token: SHOP.analytics.token })
+    expect(SHOP.productionHost).toBe('happydaling.com')
   })
 
   it('本機、Vercel 預覽、www 子網域都不載入（自己的測試不算進統計）', () => {

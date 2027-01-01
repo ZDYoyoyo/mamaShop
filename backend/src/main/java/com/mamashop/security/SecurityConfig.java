@@ -55,6 +55,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/logistics/ecpay/cvs-map-reply").permitAll()
                         // 物流狀態通知（P03）：綠界伺服器呼叫，沒有 JWT（靠 MD5 簽章驗證）
                         .requestMatchers(HttpMethod.POST, "/api/logistics/ecpay/notify").permitAll()
+                        // 來源統計：前台打開網站時記一次來源（只存日期、來源名稱、次數）
+                        .requestMatchers(HttpMethod.POST, "/api/visits").permitAll()
                         // 商品圖片（B07）
                         .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
                         // API 文件（B13）。是否啟用由 API_DOCS_ENABLED 控制，正式環境關閉時這些路徑會是 404
