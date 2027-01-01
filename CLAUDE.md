@@ -4,6 +4,26 @@
 家人實際使用的全端電商網站，同時是我的求職作品集。
 完整計畫與任務清單在 `docs/PLAN.md`，任務編號 B（後端）、F（前台）、A（後台）、D（部署）、R（Redis）、M（RabbitMQ）、P（金流與物流串接）。一次只做一個任務。
 
+## ⚠️ 網站已正式上線（2026-12-31 起）
+網址 https://happydaling.com，店名「達玲幸福手作」。綠界金流、物流已換成正式金鑰，付款會真的扣款、出貨會真的扣運費。PLAN 的任務都做完了，之後多半是修正與小功能，一樣一次只做一件事。
+
+**改程式前**
+- 正式資料庫裡有真實顧客的個資和訂單：不要寫會刪除或改寫既有資料的 migration，除非我明確要求
+- 已經跑過的 Flyway migration 不能修改（checksum 不符會啟動失敗），要改 schema 一律新增下一個版本
+- 改到訂單、付款、庫存、物流、登入或權限時，先說明對現有訂單和正在付款中的顧客有什麼影響
+- 新增 API 要登記在 `AccessControlTest` 的權限總表
+- 不要用正式的綠界金鑰跑測試；要真的連綠界就用測試環境（`ECPAY_SANDBOX_TEST`）
+
+**個資與機密**
+- 這個 repo 是公開的：我和家人的姓名、電話、地址、Email、綠界金鑰都不能進版控，只放在主機的 `deploy/.env`
+- 不要在對話裡要我貼密碼、私鑰或綠界的 HashKey／HashIV
+- 不要為了測試對正式站送出會留下資料的請求（下單、註冊、記錄來源等），需要的話請我自己操作
+
+**上線流程**
+- 開 PR、CI 全部通過，經我同意才 merge 到 main；不要直接推 main
+- 部署由我在主機上執行 `bash ~/mamashop/deploy/scripts/update.sh`（會先備份資料庫）。出問題要退回，照 `update.sh` 失敗時印出的方法
+- 部署後由我說「幫我檢查」，才對正式站做簡單的檢查
+
 ## 技術棧
 - 後端（`backend/`）：Java 21、Spring Boot 4.x、Maven、Spring Data JPA、PostgreSQL、Flyway、Spring Security＋JWT、JUnit 5、Mockito
 - 前端（`frontend/`）：Vue 3、Vite、Vue Router、Pinia、Axios、Element Plus
@@ -30,3 +50,5 @@
 - 後端測試：`cd backend && mvn test`
 - 前端開發：`cd frontend && npm run dev`
 - 啟動整套服務：`docker compose up --build`
+- 部署正式站（在主機上）：`bash ~/mamashop/deploy/scripts/update.sh`
+- 檢查主機安全設定（在主機上）：`sudo bash ~/mamashop/deploy/scripts/check-server.sh`
