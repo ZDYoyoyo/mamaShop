@@ -21,13 +21,21 @@ class OrderNumberGeneratorTest {
         assertThat(orderNo).matches("M261112\\d{10}");
     }
 
+    /**
+     * 隨機數字真的是隨機的：產生 10,000 個，幾乎不會重複。
+     *
+     * <p>不能要求「完全不重複」：10 位數有 100 億種，但抽 10,000 次剛好抽到兩個一樣的機率約 0.5%
+     * （生日問題：n² / 2N = 10⁸ / 2×10¹⁰），CI 實際遇過（2027-01-01，9,999 個不重複）。
+     * 重複超過 5 個的機率小到可以忽略（遠小於十億分之一）；亂數壞掉（例如每次都一樣、只有少數幾種）時會差非常多。
+     * 正式環境真的撞號時，資料庫的 UNIQUE 會擋下、交易回滾，見 OrderNumberGenerator 的說明
+     */
     @Test
-    void numbersAreNotRepeated() {
+    void numbersAreAlmostNeverRepeated() {
         OrderNumberGenerator generator = new OrderNumberGenerator();
         Set<String> seen = new HashSet<>();
         for (int i = 0; i < 10_000; i++) {
             seen.add(generator.generate());
         }
-        assertThat(seen).hasSize(10_000);
+        assertThat(seen).hasSizeGreaterThanOrEqualTo(9_995);
     }
 }
