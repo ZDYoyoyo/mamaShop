@@ -2116,3 +2116,32 @@ P 系列做完後整個專案檢查一次：PLAN 的完成狀況、後來的任�
 - ℹ️ 伺服器的 Nginx 紀錄還在，需要精確的數字（例如某個連結有沒有人點）還是可以到主機查
 - 驗證：`analytics.spec.js`（正式網址才載入、只載入一次、其他網址與停用時不載入）；用 Playwright 套上正式站的 CSP 打開建置後的網站，統計程式載入（200）、送出資料（204），沒有 CSP 錯誤。⚠️ 這次驗證送出了 2 筆真的統計，Cloudflare 上 2027-01-01 會多 2 次瀏覽
 - ℹ️ 這次 PR 的 CI 後端測試失敗在 `OrderNumberGeneratorTest`（和這次修改無關）：測試要求 10,000 個隨機訂單編號「完全不重複」，但依生日問題約有 0.5% 機率剛好撞到一組。改成「至少 9,995 個不重複」（亂數壞掉時仍會失敗），測試名稱改成 `numbersAreAlmostNeverRepeated`。訂單編號本身沒問題：真的撞號時資料庫 UNIQUE 會擋下、交易回滾
+
+---
+
+## 後台「來源統計」頁（2027-01-01）
+
+Cloudflare Web Analytics 的報表不顯示 `?from=` 標記，IG、Threads 的 App 又常常不傳來源（算成「直接」）。為了不用 SSH 查 Nginx 紀錄，後台加了「來源統計」頁。
+
+```
+前台打開網站 ──▶ visits.js：POST /api/visits { from: ?from= 的值, referrer: 上一個網站 }
+                  └─ 後端 TrafficService 判斷來源 → visit_sources（日期＋來源＋次數）+1
+後台「來源統計」──▶ GET /api/admin/traffic?days=7|30|90：各來源的次數、每天的次數
+```
+
+- **判斷來源**：
+  - 有連結標記（英數字、`-`、`_`，最多 30 字）就用標記；`ig`→instagram、`fb`→facebook、`yt`→youtube，和來源網站算在一起
+  - 沒有標記就看 referrer：臉書（含 m.、l.）、Instagram、Threads（threads.net／threads.com）、Google（各國網域）、LINE、YouTube；其他網站算 `other`、自己的網站或沒有 referrer 算 `direct`
+  - 後台把名稱顯示成中文（`utils/trafficSources.js`），不認得的標記顯示成「連結標記『xxx』」
+- **什麼時候記**：只在正式網址（`SHOP.productionHost`）；同一個分頁只記一次（sessionStorage，重新整理、站內換頁不重複）；後台頁面、從綠界付款頁回來（`?from=payment`）不記
+- **個資**：只存台灣日期、來源名稱、次數，**不存 IP、網址或 referrer 原文**。隱私權政策「使用網站時」加了一句說明
+- **濫用**：`/api/visits` 不用登入，任何人都能呼叫。標記格式有限制；一天最多 30 種來源，超過的算 `other`（亂送標記不會讓資料表無限長大）。次數可以被灌水，只當行銷參考
+- **併發**：`INSERT ... ON CONFLICT DO UPDATE`（PostgreSQL upsert），同時有人進站時由資料庫排隊，不會少算、也不會違反 UNIQUE；不用「先查再存」，那樣兩個請求會互相覆蓋
+- `SHOP.analytics.host` 改成共用的 `SHOP.productionHost`（Cloudflare 統計和來源統計都用）
+- 前台用 `fetch` 送，不用 `http.js`（axios）：不帶登入 token、失敗不跳錯誤訊息、不會被導去登入頁
+- 資料庫：`V7__visit_sources.sql`
+- 驗證：
+  - 後端：`TrafficServiceTest`（23 種來源判斷）、`TrafficIntegrationTest`（不用登入可以記、後台限管理員、期間限制、一天 30 種上限、20 人同時進站都算到）、`AccessControlTest` 權限總表登記兩個新 API；全部 540 個測試通過
+  - 前端：`visits.spec.js`（只在正式網址、一個分頁一次、後台與付款回來不記、失敗不影響）、`AdminTrafficView.spec.js`；全部 260 個測試通過；用手機尺寸截圖確認版面
+- ℹ️ 和 Cloudflare 的數字不會一樣：這裡一個分頁算一次、Cloudflare 有自己的算法，擋廣告外掛只會擋 Cloudflare
+- 🔲 刻意沒做：依 IP 去除重複（要存 IP）、商品頁瀏覽排行（Cloudflare 的「頁面瀏覽量」已經看得到）、圖表

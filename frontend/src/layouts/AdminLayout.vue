@@ -13,7 +13,7 @@ import { computed, ref } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
-import { CollectionTag, DataLine, Expand, Goods, Tickets, User, Van } from '@element-plus/icons-vue'
+import { CollectionTag, DataLine, Expand, Goods, Tickets, TrendCharts, User, Van } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 
 /** 後台選單：name 是路由名稱 */
@@ -23,6 +23,7 @@ const ADMIN_MENU = [
   { name: 'admin-products', title: '商品', icon: Goods },
   { name: 'admin-categories', title: '分類', icon: CollectionTag },
   { name: 'admin-shipping', title: '運費設定', icon: Van },
+  { name: 'admin-traffic', title: '來源統計', icon: TrendCharts },
   { name: 'admin-accounts', title: '管理員', icon: User },
 ]
 

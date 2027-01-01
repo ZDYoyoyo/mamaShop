@@ -143,6 +143,11 @@ export const routes = [
         component: () => import('@/views/admin/AdminShippingView.vue'),
       },
       {
+        path: 'traffic',
+        name: 'admin-traffic',
+        component: () => import('@/views/admin/AdminTrafficView.vue'),
+      },
+      {
         path: 'accounts',
         name: 'admin-accounts',
         component: () => import('@/views/admin/AdminAccountsView.vue'),
