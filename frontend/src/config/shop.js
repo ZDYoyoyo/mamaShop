@@ -11,7 +11,7 @@ export const SHOP = {
   /** 商店名稱（網站上顯示的） */
   name: '達玲幸福手作',
   /** 隱私權政策最後修改的日期 */
-  privacyUpdatedAt: '2026-12-06',
+  privacyUpdatedAt: '2027-01-01',
   /** 購物須知最後修改的日期 */
   termsUpdatedAt: '2026-12-06',
   /**
@@ -20,4 +20,9 @@ export const SHOP = {
    * 之後要暫時提示（例如維護、改版測試）再填一段文字
    */
   testNotice: null,
+  /**
+   * 瀏覽量統計（Cloudflare Web Analytics，見 src/analytics.js）：只在 host 這個網址載入，本機與預覽網址不統計。
+   * token 是 Cloudflare 給的公開識別碼（本來就會出現在網頁裡），不是密碼。不想統計時改成 null
+   */
+  analytics: { host: 'happydaling.com', token: 'a81d1ece7b084a1ebbb6f4df0d27d9d7' },
 }
