@@ -2145,3 +2145,14 @@ Cloudflare Web Analytics 的報表不顯示 `?from=` 標記，IG、Threads 的 A
   - 前端：`visits.spec.js`（只在正式網址、一個分頁一次、後台與付款回來不記、失敗不影響）、`AdminTrafficView.spec.js`；全部 260 個測試通過；用手機尺寸截圖確認版面
 - ℹ️ 和 Cloudflare 的數字不會一樣：這裡一個分頁算一次、Cloudflare 有自己的算法，擋廣告外掛只會擋 Cloudflare
 - 🔲 刻意沒做：依 IP 去除重複（要存 IP）、商品頁瀏覽排行（Cloudflare 的「頁面瀏覽量」已經看得到）、圖表
+
+### 修正：來源統計會算到自己人（2027-01-02）
+
+登入過期後在後台重新整理，會被帶回前台，接著再重新整理就被算成一次「直接開啟」；家人平常逛前台也會被算進去。
+
+- 管理員登入（`setSession`）或開站確認登入（`loadProfile`）時，在 localStorage 寫入 `mamashop.staffDevice`，**登出、登入過期都不清掉**。有這個記號的瀏覽器永遠不記錄
+- 這次更新前就登入的管理員：`visits.js` 看到 localStorage 裡的會員是 ADMIN，會補寫記號
+- 開過後台的分頁也寫入 sessionStorage 記號：之後在同一個分頁回前台、重新整理都不記
+- 顧客登入不受影響，照樣記錄
+- ℹ️ 限制：清除瀏覽器資料、換瀏覽器或用無痕模式時，要再登入後台一次；已經記錄的數字分不出哪些是自己人
+- 驗證：`visits.spec.js` 多了 4 個測試；用 Playwright 模擬正式網址重現原本的問題（登入過期後重新整理、回前台後重新整理），修正後都是 0 次，一般訪客照樣記 1 次

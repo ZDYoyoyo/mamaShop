@@ -3,7 +3,12 @@ import { defineStore } from 'pinia'
 import * as authApi from '@/api/auth'
 
 const TOKEN_KEY = 'mamashop.token'
-const USER_KEY = 'mamashop.user'
+export const USER_KEY = 'mamashop.user'
+/**
+ * 「這個瀏覽器用過後台」的記號：管理員登入時寫入，登出、登入過期都不清掉。
+ * 來源統計（visits.js）看到這個記號就不記錄：你和家人自己逛網站不會算成客人
+ */
+export const STAFF_DEVICE_KEY = 'mamashop.staffDevice'
 
 /**
  * 登入狀態（Pinia store）。
@@ -28,6 +33,7 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = profile
     write(TOKEN_KEY, accessToken)
     write(USER_KEY, JSON.stringify(profile))
+    markStaffDevice(profile)
   }
 
   /** 登出，或 token 失效（後端回 401）時呼叫 */
@@ -54,6 +60,7 @@ export const useAuthStore = defineStore('auth', () => {
       const profile = await authApi.getMe({ skipAuthRedirect: true })
       user.value = profile
       write(USER_KEY, JSON.stringify(profile))
+      markStaffDevice(profile)
     } catch (e) {
       if (e.status === 401) logout()
       // 其他錯誤（網路問題）保留登入狀態，下次再確認
@@ -62,6 +69,10 @@ export const useAuthStore = defineStore('auth', () => {
 
   return { token, user, isLoggedIn, isAdmin, setSession, logout, login, loadProfile }
 })
+
+function markStaffDevice(profile) {
+  if (profile?.role === 'ADMIN') write(STAFF_DEVICE_KEY, '1')
+}
 
 // localStorage 在無痕模式或被瀏覽器封鎖時可能丟出例外，包起來避免整個網站壞掉
 function read(key) {
