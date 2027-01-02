@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
 import { SESSION_KEY, recordVisit } from '@/visits'
+import { STAFF_DEVICE_KEY, USER_KEY, useAuthStore } from '@/stores/auth'
 
 function loc(url) {
   const u = new URL(url)
@@ -9,6 +11,7 @@ function loc(url) {
 describe('recordVisit（來源統計）', () => {
   beforeEach(() => {
     sessionStorage.clear()
+    localStorage.clear()
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true })))
   })
 
@@ -50,6 +53,37 @@ describe('recordVisit（來源統計）', () => {
     ]) {
       expect(recordVisit(loc(url), { referrer: '' })).toBe(false)
     }
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('用過後台的瀏覽器（管理員登入過）不送，登出後也一樣', () => {
+    setActivePinia(createPinia())
+    const auth = useAuthStore()
+    auth.setSession({ accessToken: 't', user: { name: '媽媽', role: 'ADMIN' } })
+    auth.logout()
+
+    expect(localStorage.getItem(STAFF_DEVICE_KEY)).toBe('1')
+    expect(recordVisit(loc('https://happydaling.com/?from=threads'), { referrer: '' })).toBe(false)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('這次更新前就登入的管理員：補上記號，不送', () => {
+    localStorage.setItem(USER_KEY, JSON.stringify({ name: '媽媽', role: 'ADMIN' }))
+    expect(recordVisit(loc('https://happydaling.com/'), { referrer: '' })).toBe(false)
+    expect(localStorage.getItem(STAFF_DEVICE_KEY)).toBe('1')
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('顧客登入不算自己人，照樣送', () => {
+    setActivePinia(createPinia())
+    useAuthStore().setSession({ accessToken: 't', user: { name: '客人', role: 'CUSTOMER' } })
+    expect(recordVisit(loc('https://happydaling.com/'), { referrer: '' })).toBe(true)
+    expect(localStorage.getItem(STAFF_DEVICE_KEY)).toBeNull()
+  })
+
+  it('開過後台的分頁，之後回前台、重新整理都不送（例如登入過期被帶回前台）', () => {
+    expect(recordVisit(loc('https://happydaling.com/admin/traffic'), { referrer: '' })).toBe(false)
+    expect(recordVisit(loc('https://happydaling.com/'), { referrer: '' })).toBe(false)
     expect(fetch).not.toHaveBeenCalled()
   })
 
